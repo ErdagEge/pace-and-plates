@@ -9,11 +9,11 @@ One Next.js app on Vercel, with Supabase for database, auth and storage. The dev
 ```
 Screen ── reads ──> IndexedDB, one database per account
    │                   ▲                     │
-   └── writes ─────────┘                     │ push_operations(ops)
+   └── writes ─────────┘                     │ push_operations(account, operations)
        row + queued operation                ▼
        in one transaction          Supabase Postgres, row-level security
                        ▲                     │
-                       └── pull_changes(since revision)
+                       └── pull_changes(account, since revision)
 ```
 
 Server routes exist only for things that need a secret, such as OpenAI in Phase 5.
@@ -27,45 +27,48 @@ Server routes exist only for things that need a secret, such as OpenAI in Phase 
 5. **Finished records hold copies.** Sessions copy names, load type and prescription from the plan. They keep a reference to the plan for navigation only.
 6. **Every dated record stores an instant, a local date and an IANA time zone.** The local date is set once and changes only when the user edits it. A session belongs to the day it started. Weeks start on Monday.
 7. **Unknown is `null`, never zero.**
-8. **Half-typed values are saved as drafts.** Changing tabs offline is a full page load, so nothing may live only in component state.
-9. **`src/domain` is pure TypeScript.** It imports no React, Dexie or Supabase, and lint enforces this.
+8. **Half-typed values are saved as drafts.** Changing tabs offline is a full page load, so nothing may live only in component state. Drafts stay on the device and are only for sets that are not ticked.
+9. **`src/domain` is pure TypeScript.** It imports no React, Dexie or Supabase, and lint enforces this. Relative imports there end in `.ts`, so that the demo script can run these files with plain Node.
+10. **`save()` in `src/data/local` is the only way to change a synced row.** It writes the row and its upload together.
 
 ## Folders
 
 ```
-src/app/            routes, kept thin
-src/features/       workout, programs, exercises, activities, weight, profile
-src/domain/         dates, units, schedule, sets, previous result, rest timer
-src/data/local/     Dexie schema and repositories
-src/data/sync/      push, pull, conflicts
-src/data/remote/    Supabase client and generated types
-src/ui/             shared components and theme tokens
-supabase/           migrations, built-in exercise library, demo seed
-tests/              unit, database, e2e
+src/app/               routes, kept thin
+src/features/          one folder per area: account, today, training, workout
+src/domain/            calendar, loads and workout rules, without screens or storage
+src/data/account.ts    who uses this device
+src/data/local/        the device database and every read and write
+src/data/sync/         upload, download and when to do them
+src/data/remote/       Supabase client and generated types
+src/ui/                shared components
+fixtures/, scripts/    invented people and programs, and the script that creates them
+supabase/              local settings and migrations
+tests/                 unit, database, e2e
 ```
 
-The built-in exercise library ships in a migration because real accounts need it. Demo people and workouts live in the seed, which only runs locally.
+The built-in exercise library ships in a migration because real accounts need it. Demo people are created by `npm run db:demo`. It signs in as them, uploads through `push_operations` like the app does, and refuses any database that is not on this machine.
 
 ## Phase 1 data
 
-Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and `deleted_at`. Deletes are soft so that other devices learn about them. Index `(user_id, rev)` everywhere and `(user_id, local_date)` on dated tables.
+Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and `deleted_at`. Deletes are soft so that other devices learn about them. Index `(user_id, rev)` everywhere and `(user_id, local_date)` on dated tables. Rows marked with a step do not exist yet.
 
 | Table | Holds |
 | --- | --- |
 | `profiles` | Display name, units, time zone (`null` follows the device), theme |
 | `exercises` | One row per variation: name, movement it belongs to, equipment, load type, primary and secondary muscles. `user_id` is `null` for built-in rows, which everyone signed in can read and nobody can change |
 | `programs`, `program_workouts` | The program and its workouts, such as Upper Body A |
-| `program_schedule` | Weekday with `valid_from` and `valid_to` |
+| `program_schedule` (step 3) | Weekday with `valid_from` and `valid_to` |
 | `program_exercises` | Order, superset group, rest, notes |
 | `program_sets` | One row per set: warm-up or working, rep range, target load, RPE or RIR |
 | `sessions` | Status (active, completed, discarded), start, finish, local date, time zone, rest timer start and deadline |
 | `session_exercises` | Order, copied name, load type, superset group and rest |
 | `session_sets` | Copied prescription, actual load, reps and effort, status (planned, completed, skipped) |
-| `activities` | Type, custom name, duration, optional distance, commute flag, notes |
-| `body_weights` | Weight, date, note |
-| `sync_state`, `sync_operations`, `sync_conflicts` | Sync bookkeeping, described below |
+| `activities` (step 5) | Type, custom name, duration, optional distance, commute flag, notes |
+| `body_weights` (step 5) | Weight, date, note |
+| `sync_conflicts`, `private.sync_state`, `private.sync_operations` | Sync bookkeeping, described below. The API does not expose the `private` schema |
 
-- **Built-in exercises** have no owner, so the composite key and the per-person revision counter do not cover them. Policies on tables that reference an exercise check that it is built in or the caller's own. The app downloads the library at first sign-in and again when the library version changes.
+- **Built-in exercises** have no owner, so the composite key and the per-person revision counter do not cover them. Policies on tables that reference an exercise check that it is built in or the caller's own. They come along with a download whenever the device's copy is out of date.
 - **Load type** is `total`, `per_hand`, `bodyweight`, `bodyweight_added` or `assisted`. A `per_hand` load is the weight of one dumbbell.
 - **Loads** are kilograms with five decimals, so pounds survive the round trip. Round only for display.
 - **Previous result** is the latest completed session with completed working sets for the same exercise ID.
@@ -80,23 +83,35 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 | Load type and warm-up flag on each session | 3.2 volume and records |
 | Local date and time zone on every record | All weekly figures and trends |
 
+### Adding a table
+
+1. In the migration, create it with the common columns and a `(parent_id, user_id)` reference, call `private.protect_owned_table`, and add it to `private.synced_tables()`.
+2. In the app, add it to `SYNCED_TABLES`, to `Rows`, and to a new version of `LocalDatabase`.
+3. Add one row of it to `oneRowInEveryTable` in `tests/database/support.ts`. The privacy tests then cover it, and they fail for a table that is left out.
+
 ## Sync
 
-**Push.** `push_operations(ops)` runs with the caller's rights, so row-level security still applies. It locks the caller's `sync_state` row, skips operation IDs it has already applied and returns their stored result, checks table names against a fixed list, sets `user_id` itself, and applies the batch in one transaction.
+**Operations.** An operation is one thing a person did, such as finishing a workout. It holds one or more row changes and is applied completely or not at all.
 
-**Revisions.** A trigger stamps each changed row with the next number from the owner's `sync_state` counter. The row lock makes numbers appear in commit order, so a device that pulls "everything after 120" cannot miss a slower write.
+**Upload.** `push_operations(account_id, operations)` runs with the caller's rights, so row-level security still applies. It refuses an account other than the one signed in, locks the caller's `sync_state` row, sets `user_id` itself and checks table and column names. Each operation gets one of three answers:
 
-**Conflicts.** An update carries the revision it was based on. If the server has moved on, the server row stays, the incoming version goes into `sync_conflicts`, and the app asks which to keep. Different sets edited on two devices are different rows and merge without asking.
+| Answer | Meaning | On the device |
+| --- | --- | --- |
+| `applied` | Saved, with the new revision of every row. The answer is stored, and a repeated operation gets the same one | Leaves the queue |
+| `conflict` | Another device changed one of the rows first. The operation goes into `sync_conflicts` with the server's rows | Shows the server's version and keeps the operation until the person chooses (step 2) |
+| `failed` | Refused by a rule. Later operations still run | Stays as it is, and is sent once more each time the app opens |
 
-**Pull.** `pull_changes(since)` returns rows newer than the device's last revision, in pages. A new device starts from zero.
+**Revisions.** A trigger stamps each changed row with the next number from the owner's `sync_state` counter. The row lock makes numbers appear in commit order, so a device that downloads "everything after 120" cannot miss a slower write. An edit carries the revision it was based on, which is how a conflict is noticed. Different sets edited on two devices are different rows and merge without asking.
 
-**When.** After each change, on the browser's `online` event, when the app opens or becomes visible, and with increasing delays after a failure. A web lock keeps this to one tab at a time.
+**Download.** `pull_changes(account_id, since)` returns rows newer than the device's last revision, in pages. The device writes all pages in one transaction and skips rows with unsent edits. A new device starts from zero.
 
-**Sign-out.** If the queue is empty, delete the account's local database. If not, offer to upload now, to sign out and keep the changes hidden on this device for the next sign-in, or to discard them.
+**When.** After each change, on the browser's `online` event, when the app opens or becomes visible, and 2 to 60 seconds after a failure. Tabs do not coordinate. Repeating an upload is harmless, because the server answers it the same way and the device ignores an answer it already recorded.
 
-**Expired login while offline.** Remember the open account separately from the auth token, so an expired token never blocks a workout in progress.
+**Who.** `pace.account` in `localStorage` says whose data to show. It is separate from the sign-in, so an expired sign-in never blocks a workout in progress. The app then keeps saving on the device and asks for the password on the profile page.
 
-## Offline shell and updates
+**Sign-out.** The app first uploads what is waiting, for up to five seconds, and asks before leaving anything behind. After every sign-out and sign-in it deletes the local database of everyone else, except where the queue is not empty. Those changes stay hidden and upload when their owner signs in again.
+
+## Offline shell and updates (step 2)
 
 - Serwist's Turbopack route builds the service worker. It precaches static assets and the HTML of each app route, and nothing else.
 - Record IDs go in the query string (`/workout?id=...`), so one cached page serves every record.
@@ -114,7 +129,9 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 | TypeScript | 6.0.3 | Next's lint config and typescript-eslint reject 6.1 and later, including the current 7.1 |
 | ESLint | 9.39.5 | Three plugins in Next's lint config reject 10 |
 | Tailwind, Zod | 4.3, 4.6 | Current stable |
-| Supabase JS, Dexie, Serwist | 2.121, 4.4, 9.6 | Versions used in the trial |
+| Supabase JS, Dexie | 2.121, 4.4 | Versions used in the trial |
+| Serwist (step 2) | 9.6 | Version used in the trial |
+| Radix UI | 1.10 | Dialogs that work with a keyboard and a screen reader |
 | Vitest | 5.1 | Current stable |
 | Playwright | 1.63.0 | Matches the browser installed in the cloud environment |
 
@@ -131,15 +148,17 @@ Fonts are self-hosted: Manrope for headings and Inter for text. Both support tab
 | Secondary text | `#62675F` (5.3:1) | stone `#929790` (5.9:1) |
 | Warnings and alerts | `#A94517` (5.4:1) | orange `#E97945` (6.1:1) |
 
-Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may carry text, icons or focus rings.
+Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may carry text, icons or focus rings. Borders of input fields reach 3:1. The tokens are in `src/app/globals.css`.
 
 ## Tests
 
 | Level | Covers |
 | --- | --- |
-| Unit (Vitest) | Everything in `src/domain`, including Brussels midnight and both clock changes |
-| Database (Vitest against local Supabase) | Two users against every table and child table, replayed and parallel uploads, conflicts, migrations from empty and from the previous release |
-| End to end (Playwright, production build) | The first milestone and the Phase 1 review demo, offline with the server stopped, at 360 px, 390 px and desktop, in both themes |
-| Accessibility (axe within Playwright) | Every screen |
+| Unit (`tests/unit`) | Everything in `src/domain`, including Brussels midnight and both clock changes. Device storage and sync against a pretend server |
+| Database (`tests/database`) | Two people against every table and child table, repeated and parallel uploads, conflicts, and the app's own sync code with several devices |
+| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test |
+| Every screen (`tests/e2e/screens.test.ts`) | Accessibility rules (axe), sideways scrolling and the size of buttons, in both themes and with the longest names |
 
-CI runs all of these on each push. The repository is public, so CI artifacts are too: use invented data only.
+Step 2 adds the offline start with the server stopped. Once the app is online, migrations are also tested from the previous release.
+
+GitHub runs everything on each push. The repository is public, so test reports are too: use invented data only.

@@ -11,6 +11,8 @@ A personal fitness companion for Ege, who owns the product and does not write co
 
 `README.md` has the commands. Before a push, run `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:db` and `npm run test:e2e`.
 
+The installed Next.js version comes with its own documentation in `node_modules/next/dist/docs`. Read the relevant page before using something new.
+
 ## Always
 
 - The repository is public. Use invented data only, and keep keys, email addresses and real training out of code, tests, screenshots and CI.
