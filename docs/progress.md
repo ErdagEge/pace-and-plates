@@ -24,19 +24,20 @@ The app only runs on a developer's computer so far. It is not online.
 
 ## Checks run
 
-**Step 1, 27 December 2026.** All of these ran on the finished step, from a fresh copy of the repository with an empty database. GitHub repeats them on every push.
+**Step 1, 27 December 2026.** The automated checks ran on the finished step, from a fresh copy of the repository with an empty database. GitHub repeats them on every push. Checks marked "by hand" ran once, during the work.
 
 | Check | Result |
 | --- | --- |
 | The step 1 path at 360 px, 390 px and desktop: sign in, start Upper Body A, log a set, refresh, resume, finish, find it in the history | Passed in Chromium, and in WebKit (the engine behind Safari) on GitHub |
 | A second person on the same device and on another one sees none of it, and nothing of the first person is left in the browser | Passed |
-| 19 browser tests at each of the three sizes, on the production version. Besides the two above: wrong input, undoing and correcting, keyboard only, finishing without a connection, expired sign-in, several tabs, a failed first download, a device without free storage | Passed, and once more in WebKit on GitHub |
+| 20 browser tests at each of the three sizes, on the production version. Besides the two above: wrong input, undoing and correcting, keyboard only, finishing without a connection, expired sign-in, several tabs, a tab that is asleep, a failed first download, a device without free storage | Passed, and once more in WebKit on GitHub |
 | 83 database tests: two people against every table, repeated and parallel uploads, several devices | Passed |
 | 64 unit tests: workout rules, loads, Brussels midnight and both clock changes, device storage, sync | Passed |
-| The database tests notice broken rules: access rules switched off on one table, one weak link between tables, no upload lock | Passed. 10 tests failed as they should, and the rules were put back |
+| By hand: the database tests notice broken rules. Access rules switched off on one table, one weak link between tables, no upload lock | Passed. 10 tests failed as they should, and the rules were put back |
 | Every screen in both themes: accessibility rules, no sideways scrolling, buttons at least 44 px high, longest possible names | Passed |
-| Fields and buttons stay visible with a very short window, standing in for the on-screen keyboard | Passed by hand at 360 x 360 px. Not tried with a real keyboard |
-| README steps from a fresh copy, development and production version | Passed on Linux. Not tried on Windows or a Mac |
+| By hand: fields and buttons stay visible in a window of 360 x 360 px, standing in for the on-screen keyboard | Passed. Not tried with a real keyboard |
+| By hand: the README steps from a fresh copy, development and production version | Passed on Linux. Not tried on Windows or a Mac |
+| By hand: signing out and straight back in 24 times, with changes on the way and with one or two tabs | Passed. No change was lost |
 | Known security problems in the packages the app uses | None found |
 
 **Not run:** anything on a real phone, in the real Safari, or with a screen reader.

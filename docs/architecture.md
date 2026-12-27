@@ -109,7 +109,7 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 
 **Who.** `pace.account` in `localStorage` says whose data to show. It is separate from the sign-in, so an expired sign-in never blocks a workout in progress. The app then keeps saving on the device and asks for the password on the profile page.
 
-**Sign-out.** The app first uploads what is waiting, for up to five seconds, and asks before leaving anything behind. After every sign-out and sign-in it deletes the local database of everyone else, except where the queue is not empty. Those changes stay hidden and upload when their owner signs in again.
+**Sign-out.** The app first uploads what is waiting, for up to five seconds, and asks before leaving anything behind. After every sign-out and sign-in it deletes the local database of everyone else, except where the queue is not empty. Those changes stay hidden and upload when their owner signs in again. A tab that is asleep can hold a deletion up, and later an upgrade as well. If the app cannot open its database within three seconds for that reason, it asks to close the other tabs.
 
 ## Offline shell and updates (step 2)
 
