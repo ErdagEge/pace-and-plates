@@ -68,6 +68,8 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   await page.getByRole("button", { name: "Finish workout" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(page.getByText("3 of 17 sets in")).toBeVisible();
+  const notUploaded = page.getByText("2 changes only on this device");
+  await expect(notUploaded).toBeVisible();
 
   const result = {
     sessions: [{ name: "Upper Body A", status: "completed" }],
@@ -77,13 +79,25 @@ test("the app is switched off in the middle of a workout and comes back twice", 
       { load_kg: 24, reps: 8 },
     ],
   };
-  for (const reconnect of ["first", "second"]) {
-    await goOnline(context, appServer);
-    await expect.poll(() => savedOnServer(athlete), reconnect).toEqual(result);
-    await goOffline(context, appServer);
-    await page.reload();
-    await expect(page.getByText("3 of 17 sets in")).toBeVisible();
-  }
+  // The first time everything is saved, but the answer gets lost. So the phone sends it again.
+  const uploads = "**/rpc/push_operations";
+  await context.route(uploads, async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await goOnline(context, appServer);
+  await expect.poll(() => savedOnServer(athlete)).toEqual(result);
+  await expect(notUploaded).toBeVisible();
+
+  await goOffline(context, appServer);
+  await page.reload();
+  await expect(notUploaded).toBeVisible();
+  await context.unroute(uploads);
+  await goOnline(context, appServer);
+  await expect(notUploaded).toHaveCount(0);
+  expect(await savedOnServer(athlete)).toEqual(result);
+  await page.reload();
+  await expect(page.getByText("3 of 17 sets in")).toBeVisible();
 });
 
 test("every screen opens with the server switched off", async ({
@@ -119,6 +133,8 @@ test("every screen opens with the server switched off", async ({
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(page).toHaveURL(/session/);
   await opensAgain("Push-up");
+  await page.goto("/choose");
+  await opensAgain("Nothing to choose");
   await page.getByRole("link", { name: "Profile" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign out anyway" }).click();
