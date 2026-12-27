@@ -37,12 +37,14 @@ function Programs() {
   return (
     <>
       {active && (
-        <p>
-          <Link href={`/workout?id=${active.id}`} className="font-medium underline">
-            {active.name} is in progress.
-          </Link>{" "}
-          Finish or discard it to start another workout.
-        </p>
+        <div className="flex items-center gap-4 rounded-2xl bg-accent p-4">
+          <p className="min-w-0 flex-1 wrap-anywhere">
+            {active.name} is in progress. Finish it before you start another workout.
+          </p>
+          <Button asChild>
+            <Link href={`/workout?id=${active.id}`}>Resume</Link>
+          </Button>
+        </div>
       )}
       {data.programs.length === 0 && (
         <section>

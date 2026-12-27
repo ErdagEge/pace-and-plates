@@ -60,8 +60,8 @@
 
 @layer base {
   html {
-    /* Keeps a focused field clear of the sticky header and the navigation. */
-    scroll-padding-block: 8rem 7rem;
+    /* Keeps whatever is scrolled to clear of the sticky header and the navigation. */
+    scroll-padding-block: calc(5rem + env(safe-area-inset-top)) 7rem;
     -webkit-text-size-adjust: 100%;
   }
 

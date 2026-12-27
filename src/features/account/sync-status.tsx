@@ -70,7 +70,7 @@ export function SyncStatus({ detailed = false }: { detailed?: boolean }) {
     <p
       className={cn(
         "flex gap-2",
-        detailed ? "items-start" : "items-center text-sm",
+        detailed ? "items-start" : "items-center",
         alert ? "text-destructive" : "text-muted-foreground",
       )}
     >

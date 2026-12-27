@@ -63,9 +63,19 @@ export function SessionPage() {
 
 function ExerciseResult({ exercise }: { exercise: SessionExercise }) {
   const { units } = useSignedIn().profile;
+  const heading = <h2 className="text-xl wrap-anywhere">{exercise.exercise_name}</h2>;
+
+  if (exercise.sets.every(({ status }) => status !== "completed")) {
+    return (
+      <section>
+        {heading}
+        <p className="mt-1 text-muted-foreground">Not done</p>
+      </section>
+    );
+  }
   return (
     <section>
-      <h2 className="text-xl wrap-anywhere">{exercise.exercise_name}</h2>
+      {heading}
       <ol className="mt-2 divide-y divide-border border-y border-border">
         {exercise.sets.map((set, index) => (
           <li key={set.id} className="flex min-h-12 items-center gap-3 py-2">

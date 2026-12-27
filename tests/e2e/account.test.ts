@@ -1,0 +1,68 @@
+import { expect, loseServer, savedOnServer, setRow, signIn, signOut, test } from "./support";
+
+test("problems with signing in are explained", async ({ page, athlete }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(athlete.email);
+  await page.getByLabel("Password").fill(athlete.password);
+
+  const server = await loseServer(page);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("No connection to the server.")).toBeVisible();
+  await server.restore();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+});
+
+test("signing out never loses changes that are not uploaded", async ({ page, athlete }) => {
+  await signIn(page, athlete);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(page.getByText("Synced")).toBeVisible();
+
+  const server = await loseServer(page);
+  await setRow(page, "Push-up", "Set 1").reps.fill("18");
+  await setRow(page, "Push-up", "Set 1").done.click();
+  await expect(page.getByText("On this device")).toBeVisible();
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await signOut(page);
+
+  const question = page.getByRole("alertdialog", { name: "1 change is not uploaded" });
+  await question.getByRole("button", { name: "Stay signed in" }).click();
+  await expect(page.getByText("1 change saved on this device.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await question.getByRole("button", { name: "Sign out anyway" }).click();
+  await expect(page).toHaveURL("/sign-in");
+  await server.restore();
+  expect((await savedOnServer(athlete)).sets).toEqual([]);
+
+  // It was kept for its owner and uploads at the next sign-in.
+  await signIn(page, athlete);
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual([{ load_kg: null, reps: 18 }]);
+});
+
+test("an expired sign-in keeps the workout open and can be renewed in place", async ({
+  page,
+  athlete,
+}) => {
+  await signIn(page, athlete);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(page.getByText("Synced")).toBeVisible();
+
+  await page.evaluate(() => localStorage.removeItem("pace.auth"));
+  await page.reload();
+  await setRow(page, "Push-up", "Set 1").reps.fill("18");
+  await setRow(page, "Push-up", "Set 1").done.click();
+  await expect(page.getByText("1 of 17 sets done")).toBeVisible();
+  await expect(page.getByText("Sign in to sync")).toBeVisible();
+
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "Profile" }).click();
+  await page.getByLabel("Password").fill("not the password");
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  await expect(page.getByText("That email and password do not match.")).toBeVisible();
+  await page.getByLabel("Password").fill(athlete.password);
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  await expect(page.getByText("Everything is uploaded.")).toBeVisible();
+  expect((await savedOnServer(athlete)).sets).toEqual([{ load_kg: null, reps: 18 }]);
+});

@@ -49,6 +49,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "fake-indexeddb": "6.2.9",
+    "playwright-core": "1.63.0",
     "postgres": "4.4.0",
     "prettier": "3.10.3",
     "prettier-plugin-tailwindcss": "0.8.1",

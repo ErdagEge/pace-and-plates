@@ -1,7 +1,14 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useRef, useState, type ComponentProps, type FormEvent } from "react";
+import {
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import type { SetDraft } from "@/data/local/database";
 import {
   correctSet,
@@ -20,7 +27,7 @@ import { useFieldText } from "./use-field-text";
 export const SET_COLUMNS =
   "grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-2 px-2";
 
-/** Two taps closer together than this are one tap with a shaky thumb. */
+/** A tap this soon after a set changed is the same tap with a shaky thumb. */
 const DOUBLE_TAP = 400;
 
 type Problem = { field: "load" | "reps" | null; text: string };
@@ -42,7 +49,7 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const loadInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
-  const lastTap = useRef(0);
+  const changedAt = useRef(-DOUBLE_TAP);
 
   function type(next: { load: string; reps: string }) {
     setLoad(next.load);
@@ -64,6 +71,7 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
   }
 
   async function store(work: Promise<unknown>) {
+    setProblem(null);
     try {
       await work;
     } catch {
@@ -71,17 +79,9 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
     }
   }
 
-  function isDoubleTap(timeStamp: number) {
-    const tooSoon = timeStamp - lastTap.current < DOUBLE_TAP;
-    if (!tooSoon) lastTap.current = timeStamp;
-    return tooSoon;
-  }
-
   function complete(event: FormEvent) {
     event.preventDefault();
-    if (isDoubleTap(event.timeStamp)) return;
-    // Enter in a finished set's field confirms the correction instead.
-    if (done) return (document.activeElement as HTMLElement | null)?.blur();
+    if (event.timeStamp - changedAt.current < DOUBLE_TAP) return;
 
     const typed = read();
     if ("text" in typed) {
@@ -89,10 +89,17 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
       (typed.field === "load" ? loadInput : repsInput).current?.focus();
       return;
     }
-    setProblem(null);
+    changedAt.current = event.timeStamp;
     void store(logSet(db, set.id, typed));
   }
 
+  function undo(event: MouseEvent) {
+    if (event.timeStamp - changedAt.current < DOUBLE_TAP) return;
+    changedAt.current = event.timeStamp;
+    void store(undoSet(db, set.id));
+  }
+
+  /** Saves a finished set that was edited. A planned set waits until it is ticked. */
   function correct() {
     if (!done || (load === savedLoad && reps === savedReps)) return;
     const typed = read();
@@ -104,19 +111,23 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
     void store(correctSet(db, set.id, typed));
   }
 
-  const field = (which: "load" | "reps", label: string): ComponentProps<"input"> => ({
-    "aria-label": `${name}, ${label}`,
-    "aria-invalid": problem?.field === which || undefined,
-    "aria-describedby": problem ? `${set.id}-problem` : undefined,
-    autoComplete: "off",
-    onFocus: (event) => event.currentTarget.select(),
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    if (done) {
+      event.preventDefault();
+      event.currentTarget.blur(); // Leaving the field saves the correction.
+    } else if (event.currentTarget === loadInput.current && reps === "") {
+      event.preventDefault();
+      repsInput.current?.focus();
+    }
+  }
+
+  const problemId = `${set.id}-problem`;
+  const shared = {
+    done,
     onBlur: correct,
-    className: cn(
-      "h-12 w-full min-w-0 rounded-xl border text-center font-heading text-xl font-bold tabular-nums",
-      "placeholder:font-medium placeholder:text-muted-foreground aria-invalid:border-destructive",
-      done ? "border-transparent bg-transparent" : "border-input bg-card",
-    ),
-  });
+    "aria-describedby": problem ? problemId : undefined,
+  };
 
   return (
     <li>
@@ -129,36 +140,35 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
         {loadLabel === null ? (
           <span className="text-center text-sm text-muted-foreground">Bodyweight</span>
         ) : (
-          <input
+          <SetField
+            {...shared}
             ref={loadInput}
+            aria-label={`${name}, ${loadLabel}`}
+            aria-invalid={problem?.field === "load" || undefined}
             inputMode="decimal"
             enterKeyHint="next"
             value={load}
             onChange={(event) => type({ load: event.target.value, reps })}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || done || reps !== "") return;
-              event.preventDefault();
-              repsInput.current?.focus();
-            }}
-            {...field("load", loadLabel)}
+            onKeyDown={onKeyDown}
           />
         )}
-        <input
+        <SetField
+          {...shared}
           ref={repsInput}
+          aria-label={`${name}, reps`}
+          aria-invalid={problem?.field === "reps" || undefined}
           inputMode="numeric"
           enterKeyHint="done"
           placeholder={describeReps(set) ?? undefined}
           value={reps}
           onChange={(event) => type({ load, reps: event.target.value })}
-          {...field("reps", "reps")}
+          onKeyDown={onKeyDown}
         />
         <button
           type={done ? "button" : "submit"}
           aria-label={`${name} done`}
           aria-pressed={done}
-          onClick={(event) => {
-            if (done && !isDoubleTap(event.timeStamp)) void store(undoSet(db, set.id));
-          }}
+          onClick={done ? undo : undefined}
           className={cn(
             "grid h-12 place-items-center rounded-xl border-2 transition-colors",
             done
@@ -170,14 +180,26 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
         </button>
       </form>
       {problem && (
-        <p
-          id={`${set.id}-problem`}
-          role="alert"
-          className="px-2 pt-1 pb-2 text-sm text-destructive"
-        >
+        <p id={problemId} role="alert" className="px-2 pt-1 pb-2 text-sm text-destructive">
           {problem.text}
         </p>
       )}
     </li>
+  );
+}
+
+function SetField({ done, ...props }: ComponentProps<"input"> & { done: boolean }) {
+  return (
+    <input
+      autoComplete="off"
+      // Typing replaces the value that was filled in.
+      onFocus={(event) => event.currentTarget.select()}
+      className={cn(
+        "h-12 w-full min-w-0 rounded-xl border text-center font-heading text-xl font-bold tabular-nums",
+        "placeholder:font-medium placeholder:text-muted-foreground aria-invalid:border-destructive",
+        done ? "border-transparent bg-transparent" : "border-input bg-card",
+      )}
+      {...props}
+    />
   );
 }

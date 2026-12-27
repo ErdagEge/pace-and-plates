@@ -16,9 +16,7 @@ export function Navigation() {
   const path = usePathname();
   return (
     <header className="flex items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))] md:sticky md:top-0 md:h-dvh md:flex-col md:items-stretch md:px-0 md:py-10">
-      <Link href="/" className="font-heading text-lg font-extrabold tracking-tight md:px-4">
-        Pace & Plates
-      </Link>
+      <p className="font-heading text-lg font-extrabold tracking-tight md:px-4">Pace & Plates</p>
       <nav
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:static md:mt-10 md:flex-1 md:border-0 md:pb-0"

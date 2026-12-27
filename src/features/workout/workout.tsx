@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LocalDatabase, SetDraft } from "@/data/local/database";
 import {
   discardWorkout,
@@ -95,11 +95,13 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="line-clamp-2 text-lg/tight wrap-anywhere">{workout.name}</h1>
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {done} of {total} sets done
-            </p>
+            <div className="mt-0.5 flex justify-between gap-4 text-sm text-muted-foreground">
+              <p className="tabular-nums">
+                {done} of {total} sets done
+              </p>
+              <SyncStatus />
+            </div>
           </div>
-          <SyncStatus />
         </div>
         <ProgressBar label="Sets done" done={done} total={total} className="h-1 rounded-none" />
       </header>
@@ -131,9 +133,17 @@ function Exercise({
   const { units } = useSignedIn().profile;
   const plan = describePlan(exercise.sets, exercise.load_type, units);
   const rest = describeRest(exercise.rest_seconds);
+  const headingId = useId();
   return (
-    <section ref={ref} className="scroll-mt-20 border-b border-border py-6">
-      <h2 className="text-xl wrap-anywhere">{exercise.exercise_name}</h2>
+    <section
+      ref={ref}
+      role="group"
+      aria-labelledby={headingId}
+      className="border-b border-border py-6"
+    >
+      <h2 id={headingId} className="text-xl wrap-anywhere">
+        {exercise.exercise_name}
+      </h2>
       <p className="mt-1 text-sm text-muted-foreground">{rest ? `${plan}, ${rest}` : plan}</p>
       {exercise.notes && <p className="mt-1 text-sm wrap-anywhere">{exercise.notes}</p>}
 
