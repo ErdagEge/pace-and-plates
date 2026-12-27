@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/data/remote/database.types.ts";
 
@@ -19,7 +19,7 @@ export function localSupabase(): LocalSupabase {
 
   let status: Record<string, string>;
   try {
-    const output = execFileSync("npx", ["supabase", "status", "-o", "json"], {
+    const output = execSync("npx supabase status -o json", {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
@@ -80,11 +80,11 @@ export async function createAccount(details: {
 }
 
 /** An account nobody else is using, so tests can run side by side. */
-export function createTestAccount(name = "athlete"): Promise<Account> {
+export function createTestAccount(name = "athlete", displayName = name): Promise<Account> {
   return createAccount({
     email: `${name}-${crypto.randomUUID()}@pace.test`,
     password: crypto.randomUUID(),
-    displayName: name,
+    displayName,
   });
 }
 

@@ -2,7 +2,7 @@ import localFont from "next/font/local";
 
 /**
  * Self-hosted, so the app never asks another company for a font. Each family comes in two files:
- * one for most text and one with the extra letters for names such as Erdağ or Çelik.
+ * one for most text and one with the extra letters for names such as Łukasz or Şebnem.
  */
 
 const inter = localFont({

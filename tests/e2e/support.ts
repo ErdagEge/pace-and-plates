@@ -5,13 +5,13 @@ import {
   localSupabase,
   type Account,
 } from "../../fixtures/local-supabase";
-import { programOperation, UPPER_LOWER } from "../../fixtures/programs";
+import { programOperation, UPPER_LOWER, type ProgramPlan } from "../../fixtures/programs";
 import type { Json } from "../../src/data/remote/database.types";
 import type { LoadType } from "../../src/domain/loads";
 
 type Fixtures = {
-  /** Creates an account that only this test uses. */
-  newAccount: (name: string) => Promise<Account>;
+  /** Creates an empty account that only this test uses. */
+  newAccount: (name: string, displayName?: string) => Promise<Account>;
   /** Someone with the Upper / Lower program and nothing logged yet. */
   athlete: Account;
 };
@@ -19,8 +19,8 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
   newAccount: async ({}, provide) => {
     const created: Account[] = [];
-    await provide(async (name) => {
-      const account = await createTestAccount(name);
+    await provide(async (name, displayName) => {
+      const account = await createTestAccount(name, displayName);
       created.push(account);
       return account;
     });
@@ -28,13 +28,7 @@ export const test = base.extend<Fixtures>({
   },
   athlete: async ({ newAccount }, provide) => {
     const athlete = await newAccount("athlete");
-    const { data } = await athlete.client.from("exercises").select("id, name, load_type");
-    const library = data!.map((row) => ({ ...row, load_type: row.load_type as LoadType }));
-    const { error } = await athlete.client.rpc("push_operations", {
-      account_id: athlete.id,
-      operations: [programOperation(UPPER_LOWER, library)] as Json,
-    });
-    if (error) throw error;
+    await saveProgram(athlete, UPPER_LOWER);
     await provide(athlete);
   },
   // Anything the browser complains about fails the test, even when the screen looks right.
@@ -52,6 +46,17 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/** Saves a program the way another device would. */
+export async function saveProgram({ id, client }: Account, plan: ProgramPlan) {
+  const { data } = await client.from("exercises").select("id, name, load_type");
+  const library = data!.map((row) => ({ ...row, load_type: row.load_type as LoadType }));
+  const { error } = await client.rpc("push_operations", {
+    account_id: id,
+    operations: [programOperation(plan, library)] as Json,
+  });
+  if (error) throw error;
+}
 
 export async function signIn(page: Page, { email, password }: Account) {
   await page.goto("/sign-in");
@@ -77,9 +82,9 @@ export async function loseServer(page: Page) {
 export function setRow(page: Page, exercise: string, name: string) {
   const group = page.getByRole("group", { name: exercise });
   return {
-    load: group.getByRole("textbox", { name: `${name}, kg` }),
-    reps: group.getByRole("textbox", { name: `${name}, reps` }),
-    done: group.getByRole("button", { name: `${name} done` }),
+    load: group.getByRole("textbox", { name: new RegExp(`^${name}, kg`) }),
+    reps: group.getByRole("textbox", { name: `${name}, reps`, exact: true }),
+    done: group.getByRole("button", { name: `${name} done`, exact: true }),
   };
 }
 

@@ -17,6 +17,9 @@ export type SyncPhase = "working" | "retrying" | "sign_in_needed";
 const FIRST_RETRY = 2_000;
 const LONGEST_RETRY = 60_000;
 
+/** The screens report a database that cannot be read. */
+const ignore = () => {};
+
 /** Decides when to sync: after every change, when asked, and again after a failure. */
 export class SyncEngine {
   #db: LocalDatabase;
@@ -40,7 +43,7 @@ export class SyncEngine {
     if (this.#abort) return;
     this.#abort = new AbortController();
     // A refusal may have been fixed since, so refused operations get one more try per visit.
-    void this.#db.outbox.where("status").equals("failed").modify({ status: "pending" });
+    this.#db.outbox.where("status").equals("failed").modify({ status: "pending" }).catch(ignore);
     void this.syncNow();
     this.#queue = liveQuery(() =>
       this.#db.outbox.where("status").equals("pending").primaryKeys(),
@@ -48,7 +51,7 @@ export class SyncEngine {
       next: (waiting) => {
         if (waiting.length > 0) void this.syncNow();
       },
-      error: () => {}, // The screens report a database that cannot be read.
+      error: ignore,
     });
   }
 

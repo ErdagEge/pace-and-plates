@@ -220,7 +220,7 @@ export function describePlan(sets: Prescription[], loadType: LoadType, units: Un
         loadType === "bodyweight" ? null : describeLoad(set.target_load_kg, loadType, units);
       const label = set.kind === "warmup" ? `${count} warm-up` : `${count}`;
       const work = reps ? `${label} × ${reps}` : `${label} ${count === 1 ? "set" : "sets"}`;
-      return load ? `${work} at ${load}` : work;
+      return load ? `${work} at ${load[0]!.toLowerCase()}${load.slice(1)}` : work;
     })
     .join(", ");
 }

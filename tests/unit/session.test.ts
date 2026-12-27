@@ -141,6 +141,9 @@ describe("the plan in words", () => {
       "1 × 8–12",
     );
     expect(describePlan([working, working], "bodyweight", "metric")).toBe("2 × 8–12");
+    expect(describePlan([working], "bodyweight_added", "metric")).toBe(
+      "1 × 8–12 at bodyweight + 24 kg",
+    );
     expect(describePlan([{ ...working, rep_min: null, rep_max: null }], "total", "metric")).toBe(
       "1 set at 24 kg",
     );

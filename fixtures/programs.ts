@@ -53,7 +53,7 @@ export const UPPER_BODY_A: WorkoutPlan = {
   ],
 };
 
-export const LOWER_BODY_A: WorkoutPlan = {
+const LOWER_BODY_A: WorkoutPlan = {
   name: "Lower Body A",
   exercises: [
     {

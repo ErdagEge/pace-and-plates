@@ -31,6 +31,8 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
   await page.getByRole("button", { name: "Sign out" }).click();
   await question.getByRole("button", { name: "Sign out anyway" }).click();
   await expect(page).toHaveURL("/sign-in");
+  // Without a connection, too, nothing here can open the account again.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   await server.restore();
   expect((await savedOnServer(athlete)).sets).toEqual([]);
 

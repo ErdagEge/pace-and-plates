@@ -22,9 +22,7 @@ const MAX_REPS = 1000;
 
 const round = (value: number, decimals: number) => Number(value.toFixed(decimals));
 
-export const usesLoad = (type: LoadType) => type !== "bodyweight";
-
-export const unitName = (units: Units) => (units === "imperial" ? "lb" : "kg");
+const unitName = (units: Units) => (units === "imperial" ? "lb" : "kg");
 
 export function toKg(value: number, units: Units): number {
   return round(units === "imperial" ? value * KG_PER_LB : value, 5);

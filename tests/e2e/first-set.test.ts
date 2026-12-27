@@ -99,7 +99,7 @@ test("a second person sees none of it, on the same device or anywhere else", asy
   const laptop = await browser.newContext();
   const other = await laptop.newPage();
   await signIn(other, athlete);
-  await expect(other.getByText("of 17 sets done")).toContainText("1");
+  await expect(other.getByText("of 17 sets done")).toHaveText("1 of 17 sets done");
   await other.getByRole("link", { name: "Resume" }).click();
   await expect(setRow(other, PRESS, "Set 1").reps).toHaveValue("11");
   await laptop.close();
@@ -109,9 +109,14 @@ test("visitors are sent to the sign-in page and pages contain no data", async ({
   page,
   request,
 }) => {
-  for (const path of ["/", "/training", "/training/session?id=x", "/workout?id=x", "/profile"]) {
+  const signedInPages = ["/", "/training", "/training/session?id=x", "/workout?id=x", "/profile"];
+  for (const path of ["/sign-in", ...signedInPages]) {
     const html = await (await request.get(path)).text();
-    expect(html, path).not.toMatch(/Upper Body|Incline|pace\.test/);
+    expect(html, path).toContain("Pace &amp; Plates");
+    // This build has SHOW_DEMO_ACCOUNTS switched off, as it will be online.
+    expect(html, path).not.toMatch(/Upper Body|Incline|pace\.test|Demo accounts/);
+  }
+  for (const path of signedInPages) {
     await page.goto(path);
     await expect(page, path).toHaveURL("/sign-in");
   }

@@ -87,9 +87,9 @@ function ActiveWorkout({ workout }: { workout: SessionSummary }) {
       <h2 className="mt-1 text-3xl wrap-anywhere">{workout.name}</h2>
       <div className="mt-7 flex items-end justify-between gap-4">
         <p className="text-forest-muted">
-          <span className="block font-heading text-6xl/none font-extrabold tracking-tight text-warm-white tabular-nums">
+          <span className="block font-heading text-6xl/none font-extrabold tracking-tight text-warm-white">
             {workout.done}
-          </span>
+          </span>{" "}
           of {workout.total} sets done
         </p>
         <Button asChild look="lime" size="large">
