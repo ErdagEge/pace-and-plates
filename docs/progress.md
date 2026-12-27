@@ -1,30 +1,52 @@
 # Progress
 
-**Current phase:** Phase 1. Step 1 of 6 is finished and ready for Ege to look at.
+**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished and ready for Ege to look at.
 
-**Next task:** [Step 2 of the plan](plan.md#step-2-no-signal-needed). Make the app installable and able to start without a connection, starting from the tested approach in [architecture.md](architecture.md#offline-shell-and-updates-step-2). Then let the person choose between two versions of a set.
+**Next task:** Ask Ege whether the app may go online now, see [what I need from you](plan.md#what-i-need-from-you). With a yes, put it online and try it on the iPhone first. Otherwise continue with [step 3](plan.md#step-3-your-programs).
 
 ## What works today
 
-Signing in and out, Today, starting a planned workout, logging, undoing and correcting sets, half-typed values that survive a refresh, resuming, finishing or discarding, and the history. Every change is saved on the device first and uploaded afterwards. You can lose the connection during a workout and still log sets and finish, as long as the workout stays open.
+Signing in and out, Today, starting a planned workout, logging, undoing and correcting sets, half-typed values that survive a refresh, resuming, finishing or discarding, and the history.
 
-The app only runs on a developer's computer so far. It is not online.
+All of this works without a connection, too. The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. When two devices changed the same set or workout, both versions are shown and one is chosen. The app can be added to the Home Screen, and a new version starts only between workouts.
+
+The app only runs on a developer's computer so far. It is not online, so it has not been on a phone yet.
 
 ## Phase 1 tasks
 
 | Brief task | Status | Finished in |
 | --- | --- | --- |
-| 1.1 Foundation | Partly. Database, sign-in, Today, navigation and demo accounts work. Missing: app icon, offline start, changing units and time zone | Steps 2 and 5 |
+| 1.1 Foundation | Partly. Database, sign-in, Today, navigation, demo accounts, app icon and offline start work. Missing: changing units and time zone | Step 5 |
 | 1.2 Training plans | Started. The tables and 11 built-in exercises exist, and programs can be shown and started. They cannot be edited in the app | Step 3 |
 | 1.3 Live logging | Partly. Prefilled values, completing and undoing sets, bodyweight and per-hand loads work. Missing: previous result, adding and skipping sets, blank workouts, rest timer | Step 4 |
-| 1.4 Durability | Partly. Local saving, retries, stable IDs and sync status work. Missing: choosing between two versions, protection during updates | Step 2 |
+| 1.4 Durability | Finished for everything that exists. The rest timer and the program editor get the same treatment when they arrive | Step 2 |
 | 1.5 History | Partly. Finishing, resuming, discarding and the history work. Missing: correcting a finished workout, activities, weight, weekly overview | Step 5 |
 | 1.6 Field test | Not started | Step 6 |
 | Data export (engineering baseline) | Not started | Step 5 |
 
 ## Checks run
 
-**Step 1, 27 December 2026.** The automated checks ran on the finished step, from a fresh copy of the repository with an empty database. GitHub repeats them on every push. Checks marked "by hand" ran once, during the work.
+GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
+
+**Step 2, 27 December 2026.**
+
+| Check | Result |
+| --- | --- |
+| The offline part of the review demo with the server switched off: two sets with a connection, then none, refresh, a third set, finish, reconnect twice. The server's first answer is lost on purpose, so the phone sends everything again. The result is one finished workout with exactly three sets | Passed |
+| Without the server: open and refresh every screen, start, log and finish a workout, sign out | Passed |
+| A new version waits until the workout is over. Opening the app again also starts it, and keeps what was not uploaded | Passed |
+| A set logged on two devices, and a workout finished on one and discarded on the other: both versions are shown, one is chosen, and the other device gets it | Passed |
+| Everything from step 1 again on the new code: 30 browser tests at each of the three sizes, 84 database tests, 75 unit tests | Passed |
+| The same 30 browser tests in WebKit, the engine behind Safari, on GitHub | 29 passed. The one below only runs in Chromium |
+| When the browser cannot read the stored app, as in older Safari versions, the app opens from the server | Passed in Chromium |
+| By hand: every button and link with the app's server gone | Passed, 21 of 21 |
+| By hand: Chromium accepts the app as installable, and all icons are there | Passed |
+| By hand: closing the app and opening it again at once while a new version waits, 234 times | It opened every time |
+| By hand: the README steps from a fresh copy, also going from the production version back to development | Passed on Linux |
+
+**Not run:** anything on a real iPhone or in the real Safari, such as adding the app to the Home Screen, the icon there, what iOS keeps when it closes the app, and the on-screen keyboard. Also not run: a screen reader, and the setup steps on Windows or a Mac.
+
+**Step 1, 27 December 2026.** From a fresh copy of the repository with an empty database.
 
 | Check | Result |
 | --- | --- |
@@ -38,16 +60,7 @@ The app only runs on a developer's computer so far. It is not online.
 | By hand: fields and buttons stay visible in a window of 360 x 360 px, standing in for the on-screen keyboard | Passed. Not tried with a real keyboard |
 | By hand: the README steps from a fresh copy, development and production version | Passed on Linux. Not tried on Windows or a Mac |
 | By hand: signing out and straight back in 24 times, with changes on the way and with one or two tabs | Passed. No change was lost |
-| By hand: every button and link with the app open and the connection gone | Partly. See the known issues |
 | Known security problems in the packages the app uses | None found |
-
-**Not run:** anything on a real phone, in the real Safari, or with a screen reader.
-
-**Before planning, 27 December 2026.** Throwaway code showed that the design works. The offline start is the only part that has not been repeated with the real app yet, see step 2.
-
-| Check | Result |
-| --- | --- |
-| Production build, server stopped: refresh mid-workout, log a third set, finish, change tabs, close and reopen | Passed in Chromium at 390 px. Not tried in Safari or on a phone |
 
 ## Decisions
 
@@ -59,6 +72,10 @@ The starting decisions are in the [plan](plan.md#choices-the-brief-leaves-open).
 | 27 Dec 2026 | Signing out removes everything from the device. Changes that are not uploaded yet are kept hidden until the same person signs in there again, and the app asks before leaving them behind |
 | 27 Dec 2026 | An expired sign-in never closes a workout. The app keeps saving on the device and asks for the password on the profile page |
 | 27 Dec 2026 | Tabs do not take turns to sync. Sending something twice is harmless, which makes this simpler than planned |
+| 27 Dec 2026 | Ege uses an iPhone. What iPhones do differently is checked first |
+| 27 Dec 2026 | When two devices change the same set, the version that arrived first counts until the person chooses. Only the device that came second asks |
+| 27 Dec 2026 | A new version of the app starts when the app is opened the next time. An "Update" button offers it earlier, but never during a workout |
+| 27 Dec 2026 | The part that opens the app offline is our own small one. The library from the trial brought a second build tool along and made every tap offline a full page load |
 
 ## Changes to the brief from Ege
 
@@ -71,7 +88,7 @@ None yet.
 ## Known issues
 
 - **A new account has nothing to do yet.** It says that workouts will appear, but building a program comes in step 3 and blank workouts in step 4. Use the demo account Robin until then.
-- **Without a connection, only an open workout keeps working.** Opening or refreshing the app, starting a workout, signing out, and finishing a workout that was resumed without a connection all end on the browser's error page. The change itself is saved and nothing gets lost. Step 2.
-- **When two devices change the same set, the app says so and keeps both versions, but offers no choice yet.** It shows the version that arrived first. Step 2.
+- **The very first visit needs a connection.** The app has to reach the device once. That takes a moment after the page is visible.
+- **A choice between two versions waits on one device only.** It appears on the device whose change arrived second, and is not visible on the other one.
 - **No way to reset a forgotten password.** It needs an email provider, which the plan has before Phase 4. Until then only an administrator can set a new one.
 - **Before the app goes online:** security headers, and a real account for Ege.

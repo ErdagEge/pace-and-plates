@@ -27,17 +27,17 @@ npm run build
 npm run start
 ```
 
-It opens on the same address as the development version, so run one at a time.
+It opens on the same address as the development version, so run one at a time. The browser stores the production version so that it opens without a connection. The first page of the development version removes it again.
 
 ## Checks
 
-| Command             | What it checks                                                   | Needs                                                          |
-| ------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- |
-| `npm run lint`      | Code rules and formatting. `npm run format` fixes the formatting |                                                                |
-| `npm run typecheck` | Types                                                            |                                                                |
-| `npm test`          | Workout rules, calendar, device storage and sync logic           |                                                                |
-| `npm run test:db`   | Privacy between accounts, uploads and conflicts                  | `npm run db:start`                                             |
-| `npm run test:e2e`  | The app in a browser, at three screen sizes                      | `npm run db:start`, and once `npx playwright install chromium` |
+| Command             | What it checks                                                      | Needs                                                          |
+| ------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `npm run lint`      | Code rules and formatting. `npm run format` fixes the formatting    |                                                                |
+| `npm run typecheck` | Types                                                               |                                                                |
+| `npm test`          | Workout rules, calendar, device storage and sync logic              |                                                                |
+| `npm run test:db`   | Privacy between accounts, uploads and conflicts                     | `npm run db:start`                                             |
+| `npm run test:e2e`  | The app in a browser at three screen sizes, also without its server | `npm run db:start`, and once `npx playwright install chromium` |
 
 GitHub runs all of them on every push, and the browser tests also in WebKit, the engine behind Safari. The tests create their own accounts and delete them again.
 
@@ -51,6 +51,10 @@ GitHub runs all of them on every push, and the browser tests also in WebKit, the
 4. Run `npm run test:db`.
 
 [docs/architecture.md](docs/architecture.md#adding-a-table) lists what a table with personal data needs. `npm run db:demo` on its own puts the demo accounts back to how they started.
+
+## Change the icon
+
+Edit `src/app/icon.svg` and build again. The icons for browsers, for Android and for the iPhone's Home Screen are made from it.
 
 ## Settings
 

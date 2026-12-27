@@ -20,14 +20,14 @@ Server routes exist only for things that need a secret, such as OpenAI in Phase 
 
 ## Rules that always hold
 
-1. **Signed-in screens are static client pages.** No private data in server-rendered HTML or in the service worker cache. Client-side route guards are a convenience. Row-level security is the protection.
+1. **Signed-in screens are static client pages.** No private data in server-rendered HTML or in what the service worker stores. Client-side route guards are a convenience. Row-level security is the protection.
 2. **"Saved" means committed to IndexedDB.** The changed rows and their queued operation go in the same transaction.
 3. **The device creates IDs.** Rows and operations get UUIDs before they are sent, so a retry cannot create a second one.
 4. **Child rows prove their owner.** Every user table has `user_id`, and child tables reference their parent by `(parent_id, user_id)`. With a plain foreign key and an owner-only policy, a second user could attach a set to someone else's workout. The composite key refused it in the trial. `exercises` is the one exception, see below.
 5. **Finished records hold copies.** Sessions copy names, load type and prescription from the plan. They keep a reference to the plan for navigation only.
 6. **Every dated record stores an instant, a local date and an IANA time zone.** The local date is set once and changes only when the user edits it. A session belongs to the day it started. Weeks start on Monday.
 7. **Unknown is `null`, never zero.**
-8. **Half-typed values are saved as drafts.** Changing tabs offline is a full page load, so nothing may live only in component state. Drafts stay on the device and are only for sets that are not ticked.
+8. **Half-typed values are saved as drafts.** A phone can close the app at any moment, so nothing a person typed may live only in component state. Drafts stay on the device and are only for sets that are not ticked.
 9. **`src/domain` is pure TypeScript.** It imports no React, Dexie or Supabase, and lint enforces this. Relative imports there end in `.ts`, so that the demo script can run these files with plain Node.
 10. **`save()` in `src/data/local` is the only way to change a synced row.** It writes the row and its upload together.
 
@@ -35,7 +35,7 @@ Server routes exist only for things that need a secret, such as OpenAI in Phase 
 
 ```
 src/app/               routes, kept thin
-src/features/          one folder per area: account, today, training, workout
+src/features/          one folder per area: account, shell, sync, today, training, workout
 src/domain/            calendar, loads and workout rules, without screens or storage
 src/data/account.ts    who uses this device
 src/data/local/        the device database and every read and write
@@ -98,10 +98,12 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 | Answer | Meaning | On the device |
 | --- | --- | --- |
 | `applied` | Saved, with the new revision of every row. The answer is stored, and a repeated operation gets the same one | Leaves the queue |
-| `conflict` | Another device changed one of the rows first. The operation goes into `sync_conflicts` with the server's rows | Shows the server's version and keeps the operation until the person chooses (step 2) |
+| `conflict` | Another device changed one of the rows first. Nothing is saved, and the operation goes into `sync_conflicts` with the server's rows | Shows the server's version. The one from this device waits until the person chooses, see below |
 | `failed` | Refused by a rule. Later operations still run | Stays as it is, and is sent once more each time the app opens |
 
 **Revisions.** A trigger stamps each changed row with the next number from the owner's `sync_state` counter. The row lock makes numbers appear in commit order, so a device that downloads "everything after 120" cannot miss a slower write. An edit carries the revision it was based on, which is how a conflict is noticed. Different sets edited on two devices are different rows and merge without asking.
+
+**Two versions.** Only the device that uploads second has a conflict. It moves its version of the row from `sessions` or `session_sets` to the local table `own_versions` and shows the server's. `/choose` offers both. Keeping the own version is an ordinary edit on top of the server's revision, so it reaches every device and can conflict again. Editing the row by hand settles the question too, and so does the other device when it saves the same values. Nobody is asked about a difference they could not see, such as the second a set was ticked. `src/data/local/choices.ts` holds these rules. `sync_conflicts` on the server is only a second copy, in case the device is lost. Editing programs (step 3) needs its own answer, because there one operation changes several rows.
 
 **Download.** `pull_changes(account_id, since)` returns rows newer than the device's last revision, in pages. The device writes all pages in one transaction and skips rows with unsent edits. A new device starts from zero.
 
@@ -109,18 +111,33 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 
 **Who.** `pace.account` in `localStorage` says whose data to show. It is separate from the sign-in, so an expired sign-in never blocks a workout in progress. The app then keeps saving on the device and asks for the password on the profile page.
 
-**Sign-out.** The app first uploads what is waiting, for up to five seconds, and asks before leaving anything behind. The sign-in page then forgets the sign-in and deletes the local database of everyone who used this device, except where the queue is not empty. Those changes stay hidden and upload when their owner signs in again. The same clean-up runs after every sign-in, for everyone else.
+**Sign-out.** The app first uploads what is waiting, for up to five seconds, and asks before leaving anything behind. The sign-in page then forgets the sign-in and deletes the local database of everyone who used this device, except where something is not uploaded or a choice is still open. Those stay hidden and continue when their owner signs in again. The same clean-up runs after every sign-in, for everyone else.
 
 **Sleeping tabs.** A tab that is asleep can hold up the deletion of a database, and later an upgrade as well. Nobody else is kept waiting for it. If the app cannot open its own database within three seconds, it asks to close the other tabs.
 
-## Offline shell and updates (step 2)
+## The app on the device
 
-- Serwist's Turbopack route builds the service worker. It precaches static assets and the HTML of each app route, and nothing else.
-- Record IDs go in the query string (`/workout?id=...`), so one cached page serves every record.
-- Leave `experimental.useOffline` off. It makes in-app navigation wait for a connection. Without it, navigation falls back to a cached page load, which took about 0.1 s in the trial.
-- Set Serwist's `reloadOnOnline` to `false`. It is on by default and would reload the page mid-workout when the signal returns.
-- A new version waits until the user accepts it, and is not offered during an active workout.
-- IndexedDB upgrades must keep queued operations. Test each one with a full queue.
+**What is stored.** A service worker keeps one complete version of the app: for each page its HTML and what Next.js asks for when a link to it is tapped, plus all scripts, styles and fonts. Everything opens from there, with or without a connection. If reading fails, as it did in Safari 16.4 and 17, the server answers. Requests to Supabase pass by untouched, and nothing personal is stored.
+
+**Where.** `src/features/shell/service-worker.ts` holds the worker. `src/app/sw.js/route.ts` writes it during the build, together with a list of every `page.tsx` and every file in `.next/static`. A new page is included by itself, as long as it is static and takes its record ID from the query string (`/workout?id=...`).
+
+**Why our own.** Serwist worked in the trial, but it brings a second build tool along, and without a connection every tap on a link ended in a full page load.
+
+**Versions never mix.** A version is used only when all of it has arrived, and each of its pages must contain the build ID.
+
+**Loading ahead.** Next.js likes to fetch the pages behind visible links. The worker answers those requests with nothing, because Next.js asks again on a tap. The pages are here anyway, and on a weak network the requests would only be in the way.
+
+**Updates.** The browser looks for a new version when the app is opened. The app also looks when it becomes visible, at most once an hour. A new version downloads in the background and then waits. It starts when the app is opened the next time, or with the "Update" button, which never appears during an active workout. Safari can start a waiting version without sending `activate`, so old versions are also removed whenever a page is opened.
+
+**Upgrading IndexedDB** must keep everything that is not uploaded. Test each new version of `LocalDatabase` with a full queue and an open choice.
+
+**iPhones.** There is no install button, so the sign-in page and the profile explain the steps in the browser of an iPhone. The app on the Home Screen has a storage of its own and asks for a new sign-in. It requests persistent storage, which iPhones grant to Home Screen apps without a question. All icons are drawn from `src/app/icon.svg`. The status bar keeps its default look, because content behind it has open bugs in current iOS versions.
+
+**Between screens.** The `Suspense` boundary is in the layout of the signed-in pages, so the previous screen stays until the next one is complete.
+
+**Development** stores nothing. Its `/sw.js` removes a production version that the browser still has from the same address.
+
+**Before going online:** stored pages keep the response headers they were downloaded with, so test the security headers with the worker, and check how Vercel caches `/sw.js`.
 
 ## Versions
 
@@ -132,7 +149,6 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 | ESLint | 9.39.5 | Three plugins in Next's lint config reject 10 |
 | Tailwind, Zod | 4.3, 4.6 | Current stable |
 | Supabase JS, Dexie | 2.121, 4.4 | Versions used in the trial |
-| Serwist (step 2) | 9.6 | Version used in the trial |
 | Radix UI | 1.10 | Dialogs that work with a keyboard and a screen reader |
 | Vitest | 5.1 | Current stable |
 | Playwright | 1.63.0 | Matches the browser installed in the cloud environment |
@@ -156,11 +172,13 @@ Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may
 
 | Level | Covers |
 | --- | --- |
-| Unit (`tests/unit`) | Everything in `src/domain`, including Brussels midnight and both clock changes. Device storage and sync against a pretend server |
+| Unit (`tests/unit`) | Everything in `src/domain`, including Brussels midnight and both clock changes. Device storage, sync and the choice between two versions against a pretend server |
 | Database (`tests/database`) | Two people against every table and child table, repeated and parallel uploads, conflicts, and the app's own sync code with several devices |
-| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test, except a request that failed or was cut off |
+| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs, two devices, the app without its server and updates. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test, except a request that failed or was cut off |
 | Every screen (`tests/e2e/screens.test.ts`) | Accessibility rules (axe), sideways scrolling and the size of buttons, in both themes and with the longest names |
 
-Step 2 adds the offline start with the server stopped. Once the app is online, migrations are also tested from the previous release.
+`tests/e2e/servers.ts` stands between each browser and the two real servers, the app and the database. A test can switch them off for one device, lose single requests or answers, and put a new version online. Use this to take a connection away. Playwright's own ways, `page.route` and `setOffline`, do not work in WebKit once a service worker answers ([issue 42775](https://github.com/microsoft/playwright/issues/42775)).
+
+Once the app is online, migrations are also tested from the previous release.
 
 GitHub runs everything on each push. The repository is public, so test reports are too: use invented data only.

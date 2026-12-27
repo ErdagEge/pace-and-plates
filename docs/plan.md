@@ -62,7 +62,6 @@ Your whole review demo runs automatically against the production version. I chec
 
 | When | What | Why |
 | --- | --- | --- |
-| Any time before step 2 | iPhone or Android? | They differ on timers, installing and storage, so I check yours first |
 | After step 2 | Your OK to put the app online, plus free Supabase and Vercel accounts | Your phone needs a web address to open. Supabase stores the data and Vercel serves the app. I do the setup. If you would rather wait, I carry on with step 3 |
 | After step 6 | A week of real use and your notes | This is the field test in the brief |
 | Before Phase 4 | An email provider, probably a domain name, and a choice on backups | Friends need sign-in emails, and their data needs backups. This may cost money, so I will bring prices first |
@@ -86,7 +85,7 @@ Tell me if you disagree with any of these.
 
 - **The rest timer cannot alert you while the phone is locked.** That would need push notifications sent from a server, which Phase 1 leaves out. With the app open it can show and play an alert, but [iPhones do not allow web apps to vibrate](https://caniuse.com/vibration). Step 4 adds an option to [keep the screen on](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/) during a workout.
 - **Uploads happen while the app is open.** If you finish without signal and close the app, the workout uploads the next time you open it with a connection.
-- **On an iPhone, add the app to the Home Screen.** Safari can delete a website's saved data after about a week without use. [Home Screen apps are exempt](https://webkit.org/tracking-prevention/).
+- **On your iPhone, add the app to the Home Screen.** Safari can delete a website's saved data after about a week without use. [Home Screen apps are exempt](https://webkit.org/tracking-prevention/). No website can put itself there, so the app shows you the [three taps](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). You sign in once more afterwards, because an app on the Home Screen [does not share its storage with Safari](https://bugs.webkit.org/show_bug.cgi?id=181849).
 - **Apple Health is out of reach** until the native app in Phase 5.
 
 ## Phases 2 to 5

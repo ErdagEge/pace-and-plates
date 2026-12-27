@@ -1,6 +1,6 @@
 # Pace & Plates
 
-A personal fitness companion for Ege, who owns the product and does not write code. Explain results in plain language, and never ask Ege to run commands, apply migrations or debug.
+A personal fitness companion for Ege, who owns the product, will use it on an iPhone and does not write code. Explain results in plain language, and never ask Ege to run commands, apply migrations or debug.
 
 ## Read first
 
