@@ -6,7 +6,7 @@
 
 ## What works today
 
-Signing in and out, Today, starting a planned workout, logging, undoing and correcting sets, half-typed values that survive a refresh, resuming, finishing or discarding, and the history. Every change is saved on the device first and uploaded afterwards. You can lose the connection during a workout and still log sets and finish, as long as the app stays open.
+Signing in and out, Today, starting a planned workout, logging, undoing and correcting sets, half-typed values that survive a refresh, resuming, finishing or discarding, and the history. Every change is saved on the device first and uploaded afterwards. You can lose the connection during a workout and still log sets and finish, as long as the workout stays open.
 
 The app only runs on a developer's computer so far. It is not online.
 
@@ -30,7 +30,7 @@ The app only runs on a developer's computer so far. It is not online.
 | --- | --- |
 | The step 1 path at 360 px, 390 px and desktop: sign in, start Upper Body A, log a set, refresh, resume, finish, find it in the history | Passed in Chromium, and in WebKit (the engine behind Safari) on GitHub |
 | A second person on the same device and on another one sees none of it, and nothing of the first person is left in the browser | Passed |
-| 20 browser tests at each of the three sizes, on the production version. Besides the two above: wrong input, undoing and correcting, keyboard only, finishing without a connection, expired sign-in, several tabs, a tab that is asleep, a failed first download, a device without free storage | Passed, and once more in WebKit on GitHub |
+| 21 browser tests at each of the three sizes, on the production version. Besides the two above: wrong input, undoing and correcting, keyboard only, finishing without a connection, expired sign-in, several tabs, a tab that is asleep, a failed first download, a device without free storage | Passed, and once more in WebKit on GitHub |
 | 83 database tests: two people against every table, repeated and parallel uploads, several devices | Passed |
 | 64 unit tests: workout rules, loads, Brussels midnight and both clock changes, device storage, sync | Passed |
 | By hand: the database tests notice broken rules. Access rules switched off on one table, one weak link between tables, no upload lock | Passed. 10 tests failed as they should, and the rules were put back |
@@ -38,6 +38,7 @@ The app only runs on a developer's computer so far. It is not online.
 | By hand: fields and buttons stay visible in a window of 360 x 360 px, standing in for the on-screen keyboard | Passed. Not tried with a real keyboard |
 | By hand: the README steps from a fresh copy, development and production version | Passed on Linux. Not tried on Windows or a Mac |
 | By hand: signing out and straight back in 24 times, with changes on the way and with one or two tabs | Passed. No change was lost |
+| By hand: every button and link with the app open and the connection gone | Partly. See the known issues |
 | Known security problems in the packages the app uses | None found |
 
 **Not run:** anything on a real phone, in the real Safari, or with a screen reader.
@@ -70,7 +71,7 @@ None yet.
 ## Known issues
 
 - **A new account has nothing to do yet.** It says that workouts will appear, but building a program comes in step 3 and blank workouts in step 4. Use the demo account Robin until then.
-- **The app does not open or refresh without a connection.** It keeps working if it was already open. Step 2.
+- **Without a connection, only an open workout keeps working.** Opening or refreshing the app, starting a workout, signing out, and finishing a workout that was resumed without a connection all end on the browser's error page. The change itself is saved and nothing gets lost. Step 2.
 - **When two devices change the same set, the app says so and keeps both versions, but offers no choice yet.** It shows the version that arrived first. Step 2.
 - **No way to reset a forgotten password.** It needs an email provider, which the plan has before Phase 4. Until then only an administrator can set a new one.
 - **Before the app goes online:** security headers, and a real account for Ege.
