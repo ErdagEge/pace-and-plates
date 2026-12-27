@@ -71,7 +71,6 @@ test("a second person sees none of it, on the same device or anywhere else", asy
   await page.getByRole("link", { name: "Back to Today" }).click();
 
   await signOut(page);
-  await expect(page).toHaveURL("/sign-in");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   // Nothing of the first account is left in this browser.
   const leftovers = () =>

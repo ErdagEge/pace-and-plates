@@ -1,6 +1,7 @@
 import {
   expect,
   loseServer,
+  pressSignOut,
   savedOnServer,
   setRow,
   signIn,
@@ -32,7 +33,7 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
   await setRow(page, "Push-up", "Set 1").done.click();
   await expect(page.getByText("On this device")).toBeVisible();
   await page.getByRole("link", { name: "Back to Today" }).click();
-  await signOut(page);
+  await pressSignOut(page);
 
   const question = page.getByRole("alertdialog", { name: "1 change is not uploaded" });
   await question.getByRole("button", { name: "Stay signed in" }).click();
@@ -50,6 +51,21 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
   await expect
     .poll(async () => (await savedOnServer(athlete)).sets)
     .toEqual([{ load_kg: null, reps: 18 }]);
+});
+
+test("signing out without a connection forgets an expired sign-in too", async ({
+  page,
+  athlete,
+}) => {
+  await signIn(page, athlete);
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem("pace.auth")!);
+    localStorage.setItem("pace.auth", JSON.stringify({ ...stored, expires_at: 1 }));
+  });
+  await loseServer(page);
+  await signOut(page);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
 test("signing out in one tab closes the account in the others", async ({ page, athlete }) => {
@@ -90,13 +106,15 @@ test("a tab that is asleep does not keep anyone from signing in", async ({
   );
 
   await signOut(page);
-  await expect(page).toHaveURL("/sign-in");
   await signIn(page, await newAccount("stranger"));
   await expect(page.getByRole("heading", { name: "No workouts yet" })).toBeVisible();
 
   await signOut(page);
   await submitSignIn(page, athlete);
-  await expect(page.getByRole("heading", { name: "Close the other tabs" })).toBeVisible();
+  // The app waits a few seconds before it says so.
+  await expect(page.getByRole("heading", { name: "Close the other tabs" })).toBeVisible({
+    timeout: 10_000,
+  });
   await asleep.close();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });

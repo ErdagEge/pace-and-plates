@@ -32,13 +32,18 @@ export const test = base.extend<Fixtures>({
     await provide(athlete);
   },
   // Anything the browser complains about fails the test, even when the screen looks right.
-  page: async ({ page }, provide) => {
+  page: async ({ page, baseURL }, provide) => {
     const complaints: string[] = [];
     page.on("pageerror", (error) => complaints.push(error.message));
     page.on("console", (message) => {
+      const text = message.text();
       // Failed requests are part of some tests. What the app makes of them is on the screen.
-      const request = message.text().startsWith("Failed to load resource:");
-      if (message.type() === "error" && !request) complaints.push(message.text());
+      const failed = text.startsWith("Failed to load resource:");
+      // WebKit's words for a request to the app itself that was cut off by leaving the page.
+      const cutOff =
+        text.includes(`${new URL(baseURL!).host}/`) &&
+        text.endsWith("due to access control checks.");
+      if (message.type() === "error" && !failed && !cutOff) complaints.push(text);
     });
     await provide(page);
     expect(complaints).toEqual([]);
@@ -71,6 +76,12 @@ export async function submitSignIn(page: Page, { email, password }: Account) {
 }
 
 export async function signOut(page: Page) {
+  await pressSignOut(page);
+  await expect(page).toHaveURL("/sign-in");
+}
+
+/** For tests in which something else happens next, such as a question. */
+export async function pressSignOut(page: Page) {
   await page.getByRole("link", { name: "Profile" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 }

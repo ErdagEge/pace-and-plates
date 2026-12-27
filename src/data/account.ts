@@ -2,7 +2,7 @@ import { isAuthApiError, isAuthRetryableFetchError } from "@supabase/supabase-js
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { removeCopiesOfOthers } from "./local/database";
-import { getSupabase } from "./remote/supabase";
+import { forgetSignIn, getSupabase } from "./remote/supabase";
 
 /**
  * Who uses this device.
@@ -77,6 +77,7 @@ export async function signOut(): Promise<void> {
 
 /** Removes what everyone except the signed-in account left here. Unsent changes are kept. */
 export function cleanUp() {
+  if (!read()) forgetSignIn();
   removeCopiesOfOthers(() => read()?.id).catch(() => {
     // Storage is busy or blocked. The next sign-in or sign-out tries again.
   });
