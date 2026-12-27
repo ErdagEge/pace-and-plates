@@ -158,7 +158,7 @@ Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may
 | --- | --- |
 | Unit (`tests/unit`) | Everything in `src/domain`, including Brussels midnight and both clock changes. Device storage and sync against a pretend server |
 | Database (`tests/database`) | Two people against every table and child table, repeated and parallel uploads, conflicts, and the app's own sync code with several devices |
-| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test |
+| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test, except a request that failed or was cut off |
 | Every screen (`tests/e2e/screens.test.ts`) | Accessibility rules (axe), sideways scrolling and the size of buttons, in both themes and with the longest names |
 
 Step 2 adds the offline start with the server stopped. Once the app is online, migrations are also tested from the previous release.
