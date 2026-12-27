@@ -32,16 +32,12 @@ export function WorkoutPage() {
   const workout = useLiveQuery(() => loadWorkout(db, id), [db, id]);
   const drafts = useDraftsOnOpening(db);
 
-  // Fetched ahead, so that finishing also works when the connection is gone by then.
-  const result = `/training/session?id=${id}`;
-  useEffect(() => router.prefetch(result), [result, router]);
-
   // Also when it was finished on another device while this screen was open.
   const status = workout?.status;
   useEffect(() => {
-    if (status === "completed") router.replace(result);
+    if (status === "completed") router.replace(`/training/session?id=${id}`);
     if (status === "discarded") router.replace("/");
-  }, [status, result, router]);
+  }, [status, id, router]);
 
   if (workout === null) {
     return (

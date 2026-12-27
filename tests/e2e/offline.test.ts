@@ -1,0 +1,196 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { startAppServer, type AppServer } from "./app-server";
+import { expect, savedOnServer, setRow, signIn, test as base, typedRepsAreStored } from "./support";
+
+const PRESS = "Incline dumbbell press";
+
+const test = base.extend<{ appServer: AppServer }>({
+  appServer: async ({}, provide, { project }) => {
+    const server = await startAppServer(project.use.baseURL!);
+    await provide(server);
+    await server.switchOff();
+  },
+  baseURL: async ({ appServer }, provide) => provide(appServer.url),
+});
+
+/** From here on the app opens without its server. */
+async function appIsOnDevice(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state))
+    .toBe("activated");
+}
+
+async function goOffline(context: BrowserContext, appServer: AppServer) {
+  await context.setOffline(true);
+  await appServer.switchOff();
+}
+
+async function goOnline(context: BrowserContext, appServer: AppServer) {
+  await appServer.switchOn();
+  await context.setOffline(false);
+}
+
+test("the app is switched off in the middle of a workout and comes back twice", async ({
+  page,
+  context,
+  athlete,
+  appServer,
+}) => {
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  const press = (set: number) => setRow(page, PRESS, `Set ${set}`);
+  for (const [set, reps] of [
+    [1, "11"],
+    [2, "10"],
+  ] as const) {
+    await expect(press(set).load).toHaveValue("24");
+    await press(set).reps.fill(reps);
+    await press(set).done.click();
+  }
+  await expect(page.getByText("2 of 17 sets done")).toBeVisible();
+
+  await goOffline(context, appServer);
+  await page.reload();
+  await expect(page.getByText("2 of 17 sets done")).toBeVisible();
+  await press(3).reps.fill("8");
+  await press(3).done.click();
+  await expect(page.getByText("3 of 17 sets done")).toBeVisible();
+  await expect(page.getByText("On this device")).toBeVisible();
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await expect(page.getByText("3 of 17 sets in")).toBeVisible();
+
+  const result = {
+    sessions: [{ name: "Upper Body A", status: "completed" }],
+    sets: [
+      { load_kg: 24, reps: 11 },
+      { load_kg: 24, reps: 10 },
+      { load_kg: 24, reps: 8 },
+    ],
+  };
+  for (const reconnect of ["first", "second"]) {
+    await goOnline(context, appServer);
+    await expect.poll(() => savedOnServer(athlete), reconnect).toEqual(result);
+    await goOffline(context, appServer);
+    await page.reload();
+    await expect(page.getByText("3 of 17 sets in")).toBeVisible();
+  }
+});
+
+test("every screen opens with the server switched off", async ({
+  page,
+  context,
+  athlete,
+  appServer,
+}) => {
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  await goOffline(context, appServer);
+
+  const tabs = page.getByRole("navigation");
+  const opensAgain = async (heading: string) => {
+    const shown = page.getByRole("heading", { name: heading, exact: true }).first();
+    await expect(shown).toBeVisible();
+    await page.reload();
+    await expect(shown).toBeVisible();
+  };
+  await opensAgain("Start a workout");
+  await tabs.getByRole("link", { name: "Training" }).click();
+  await opensAgain("Training");
+  await page.getByRole("link", { name: "Profile" }).click();
+  await opensAgain("Your data");
+  await tabs.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await opensAgain("Incline dumbbell press");
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "Resume" }).click();
+  await setRow(page, "Push-up", "Set 1").reps.fill("12");
+  await setRow(page, "Push-up", "Set 1").done.click();
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await expect(page).toHaveURL(/session/);
+  await opensAgain("Push-up");
+  await page.getByRole("link", { name: "Profile" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out anyway" }).click();
+  await expect(page).toHaveURL("/sign-in");
+  await opensAgain("Pace & Plates");
+});
+
+const newVersionIsWaiting = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(async () =>
+        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
+      ),
+    )
+    .toBe(true);
+
+test("a new version waits until the workout is over", async ({ page, athlete, appServer }) => {
+  const update = page.getByRole("button", { name: "Update" });
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await setRow(page, PRESS, "Set 1").reps.fill("11");
+  await setRow(page, PRESS, "Set 1").done.click();
+  await setRow(page, PRESS, "Set 2").reps.fill("10");
+  await typedRepsAreStored(page, athlete, "10");
+
+  appServer.publishNewVersion();
+  await page.reload();
+  await newVersionIsWaiting(page);
+  await expect(page).toHaveTitle("Workout · Pace & Plates");
+  await expect(setRow(page, PRESS, "Set 2").reps).toHaveValue("10");
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await page.getByRole("link", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+
+  await expect(page.getByText("A new version is ready.")).toBeVisible();
+  await expect(page).toHaveTitle("Workout · Pace & Plates");
+  await update.click();
+  await expect(page).toHaveTitle("Workout · Pace & Plates 2");
+  await expect(page.getByText("1 of 17 sets in")).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await page.getByRole("navigation").getByRole("link", { name: "Today" }).click();
+  await expect(page).toHaveTitle("Today · Pace & Plates 2");
+});
+
+test("opening the app again starts the new version and keeps what was not uploaded", async ({
+  page,
+  context,
+  athlete,
+  appServer,
+}) => {
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(setRow(page, PRESS, "Set 1").load).toBeVisible();
+  appServer.publishNewVersion();
+  await page.reload();
+  await newVersionIsWaiting(page);
+
+  await goOffline(context, appServer);
+  await setRow(page, PRESS, "Set 1").reps.fill("11");
+  await setRow(page, PRESS, "Set 1").done.click();
+  await expect(page.getByText("1 of 17 sets done")).toBeVisible();
+  await setRow(page, PRESS, "Set 2").reps.fill("10");
+  await typedRepsAreStored(page, athlete, "10");
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await expect(reopened).toHaveTitle("Today · Pace & Plates 2");
+  await reopened.getByRole("link", { name: "Resume" }).click();
+  await expect(reopened.getByText("1 of 17 sets done")).toBeVisible();
+  await expect(setRow(reopened, PRESS, "Set 2").reps).toHaveValue("10");
+  await expect(reopened.getByText("On this device")).toBeVisible();
+
+  await goOnline(context, appServer);
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual([{ load_kg: 24, reps: 11 }]);
+});

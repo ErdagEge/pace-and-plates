@@ -106,6 +106,23 @@ export function setRow(page: Page, exercise: string, name: string) {
   };
 }
 
+/**
+ * Waits until the reps typed into a set are stored on the device. That takes a moment, and a test
+ * refreshes the page faster than any person can.
+ */
+export async function typedRepsAreStored(page: Page, { id }: Account, reps: string) {
+  const stored = () =>
+    page.evaluate(async (name) => {
+      const result = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve) => (request.onsuccess = () => resolve(request.result)));
+      const db = await result(indexedDB.open(name));
+      const drafts = await result(db.transaction("drafts").objectStore("drafts").getAll());
+      db.close();
+      return drafts.map((draft: { reps: string }) => draft.reps);
+    }, `pace-${id}`);
+  await expect.poll(stored).toContain(reps);
+}
+
 /** What the server holds, seen as the account itself. */
 export async function savedOnServer({ client }: Account) {
   const [sessions, sets] = await Promise.all([

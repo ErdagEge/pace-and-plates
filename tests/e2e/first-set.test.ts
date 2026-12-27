@@ -1,4 +1,12 @@
-import { expect, savedOnServer, setRow, signIn, signOut, test } from "./support";
+import {
+  expect,
+  savedOnServer,
+  setRow,
+  signIn,
+  signOut,
+  test,
+  typedRepsAreStored,
+} from "./support";
 
 const PRESS = "Incline dumbbell press";
 
@@ -18,6 +26,7 @@ test("start a workout, log a set, refresh, resume, finish and find it in the his
   await expect(first.done).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("1 of 17 sets done")).toBeVisible();
   await second.reps.fill("10");
+  await typedRepsAreStored(page, athlete, "10");
 
   await page.reload();
   await expect(first.done).toHaveAttribute("aria-pressed", "true");
