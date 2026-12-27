@@ -90,3 +90,21 @@ export function serviceWorker({ version, pages, files }: Shell) {
     return (await caches.match(key, { cacheName: version })) ?? fetch(request);
   }
 }
+
+/**
+ * For the development version, which has the same address as the production version on a
+ * developer's computer. It removes what that one stored, and then itself.
+ */
+export function noServiceWorker() {
+  const worker = self as unknown as ServiceWorkerGlobalScope;
+  worker.addEventListener("install", () => void worker.skipWaiting());
+  worker.addEventListener("activate", (event) => event.waitUntil(stepAside()));
+
+  async function stepAside() {
+    for (const name of await caches.keys()) await caches.delete(name);
+    await worker.registration.unregister();
+    for (const page of await worker.clients.matchAll()) {
+      if ("navigate" in page) void (page as WindowClient).navigate(page.url);
+    }
+  }
+}

@@ -1,12 +1,15 @@
 import { readdir, readFile } from "node:fs/promises";
 import { relative } from "node:path";
-import { serviceWorker, type Shell } from "@/features/shell/service-worker";
+import { noServiceWorker, serviceWorker, type Shell } from "@/features/shell/service-worker";
 
 /** Written once, while the app is built. */
 export const dynamic = "force-static";
 
 export async function GET() {
-  const script = `(${serviceWorker})(${JSON.stringify(await shell())});`;
+  const script =
+    process.env.NODE_ENV === "production"
+      ? `(${serviceWorker})(${JSON.stringify(await shell())});`
+      : `(${noServiceWorker})();`;
   return new Response(script, {
     headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" },
   });
