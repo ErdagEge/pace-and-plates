@@ -73,8 +73,8 @@ The [free Supabase plan](https://supabase.com/pricing) makes no automatic backup
 
 Tell me if you disagree with any of these.
 
-1. **Your phone keeps a full copy of your data.** Every screen reads and writes on the phone first, then syncs. This makes logging instant and independent of gym signal. It costs more work in steps 1 and 2, but it is very hard to add later. I tested it with a throwaway app in a desktop browser, not yet on a phone: with the server switched off, I refreshed mid-workout, logged a set, finished and reopened the app without losing anything.
-2. **I write a small sync layer instead of using a paid sync service.** That avoids another company and another bill. The tradeoff is that any sync bugs are mine, so this part gets the most tests. In a trial, sending the same upload four times still left one workout with three sets.
+1. **Your phone keeps a full copy of your data.** Every screen reads and writes on the phone first, then syncs. This makes logging instant and independent of gym signal. It costs more work in steps 1 and 2, but it is very hard to add later. Since step 2 you can refresh mid-workout, log, finish and reopen the app with its servers switched off, and nothing is lost. That is tested in desktop browsers, not yet on a phone.
+2. **I write a small sync layer instead of using a paid sync service.** That avoids another company and another bill. The tradeoff is that any sync bugs are mine, so this part gets the most tests. An upload that arrives twice still leaves one workout with three sets.
 3. **Sign-in uses email and password, and sign-ups stay closed until Phase 4.** Sign-in links sent by email open in the iPhone's browser and not in the installed app.
 4. **The Nutrition tab appears in Phase 2.** The brief asks for five tabs and also says to hide unfinished actions. Phase 1 shows Today, Training, + and Progress, where Progress holds only your weight log.
 5. **Data download is part of step 5.** It is missing from the Phase 1 task list, but the brief requires it as each area ships.
