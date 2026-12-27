@@ -1,10 +1,11 @@
-import { expect, loseServer, savedOnServer, setRow, signIn, test } from "./support";
+import { expect, savedOnServer, setRow, signIn, test } from "./support";
 
 const PRESS = "Incline dumbbell press";
 
 test("a set logged on two devices is shown in both versions, and the chosen one counts", async ({
   page: phone,
   laptop,
+  laptopServers,
   athlete,
 }) => {
   await signIn(phone, athlete);
@@ -13,7 +14,7 @@ test("a set logged on two devices is shown in both versions, and the chosen one 
   await signIn(laptop, athlete);
   await laptop.getByRole("link", { name: "Resume" }).click();
 
-  const server = await loseServer(laptop);
+  await laptopServers.database.switchOff();
   await setRow(laptop, PRESS, "Set 1").load.fill("26");
   await setRow(laptop, PRESS, "Set 1").reps.fill("9");
   await setRow(laptop, PRESS, "Set 1").done.click();
@@ -25,7 +26,7 @@ test("a set logged on two devices is shown in both versions, and the chosen one 
     .toEqual([{ load_kg: 24, reps: 11 }]);
 
   // The laptop comes back second. It shows what the phone saved, and asks.
-  await server.restore();
+  await laptopServers.database.switchOn();
   await laptop.reload();
   await laptop.getByRole("link", { name: "Two versions" }).click();
   const versions = laptop.getByRole("group", { name: "Incline dumbbell press, set 1" });
@@ -46,6 +47,7 @@ test("a set logged on two devices is shown in both versions, and the chosen one 
 
 test("a workout finished on one device and discarded on the other is asked about", async ({
   page: phone,
+  servers,
   laptop,
   athlete,
 }) => {
@@ -58,7 +60,7 @@ test("a workout finished on one device and discarded on the other is asked about
     .toEqual([{ load_kg: 24, reps: 11 }]);
   await signIn(laptop, athlete);
 
-  const server = await loseServer(phone);
+  await servers.database.switchOff();
   await phone.getByRole("button", { name: "Finish workout" }).click();
   await phone.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(phone.getByText("1 of 17 sets in")).toBeVisible();
@@ -70,7 +72,7 @@ test("a workout finished on one device and discarded on the other is asked about
     .poll(async () => (await savedOnServer(athlete)).sessions)
     .toEqual([{ name: "Upper Body A", status: "discarded" }]);
 
-  await server.restore();
+  await servers.database.switchOn();
   await phone.goto("/");
   const choose = phone.getByRole("link", { name: "Choose between two versions" });
   await expect(choose).toBeVisible();

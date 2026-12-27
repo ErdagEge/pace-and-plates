@@ -1,25 +1,16 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { startAppServer, type AppServer } from "./app-server";
+import type { Servers } from "./servers";
 import {
   expect,
   expectUsable,
   savedOnServer,
   setRow,
   signIn,
-  test as base,
+  test,
   typedRepsAreStored,
 } from "./support";
 
 const PRESS = "Incline dumbbell press";
-
-const test = base.extend<{ appServer: AppServer }>({
-  appServer: async ({}, provide, { project }) => {
-    const server = await startAppServer(project.use.baseURL!);
-    await provide(server);
-    await server.switchOff();
-  },
-  baseURL: async ({ appServer }, provide) => provide(appServer.url),
-});
 
 /** From here on the app opens without its server. */
 async function appIsOnDevice(page: Page) {
@@ -28,21 +19,33 @@ async function appIsOnDevice(page: Page) {
     .toBe("activated");
 }
 
-async function goOffline(context: BrowserContext, appServer: AppServer) {
-  await context.setOffline(true);
-  await appServer.switchOff();
+/**
+ * Playwright can tell a browser that it has no connection. WebKit then fails every request before
+ * the app on the device can answer, so there only the servers are gone. A later version of
+ * Playwright repairs this: https://github.com/microsoft/playwright/issues/42775
+ */
+const canGoOffline = (context: BrowserContext) =>
+  context.browser()!.browserType().name() !== "webkit";
+
+async function goOffline(context: BrowserContext, servers: Servers) {
+  if (canGoOffline(context)) await context.setOffline(true);
+  await servers.switchOff();
 }
 
-async function goOnline(context: BrowserContext, appServer: AppServer) {
-  await appServer.switchOn();
-  await context.setOffline(false);
+async function goOnline(context: BrowserContext, servers: Servers) {
+  await servers.switchOn();
+  if (canGoOffline(context)) return context.setOffline(false);
+  // What a browser tells its pages when the connection is back.
+  for (const page of context.pages()) {
+    await page.evaluate(() => void window.dispatchEvent(new Event("online")));
+  }
 }
 
 test("the app is switched off in the middle of a workout and comes back twice", async ({
   page,
   context,
   athlete,
-  appServer,
+  servers,
 }) => {
   await signIn(page, athlete);
   await appIsOnDevice(page);
@@ -62,7 +65,7 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   ];
   await expect.poll(async () => (await savedOnServer(athlete)).sets).toEqual(firstTwo);
 
-  await goOffline(context, appServer);
+  await goOffline(context, servers);
   await page.reload();
   await expect(page.getByText("2 of 17 sets done")).toBeVisible();
   await press(3).reps.fill("8");
@@ -74,26 +77,26 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   await expect(page.getByText("3 of 17 sets in")).toBeVisible();
   const notUploaded = page.getByText("only on this device");
   await expect(notUploaded).toBeVisible();
+  expect(await savedOnServer(athlete)).toEqual({
+    sessions: [{ name: "Upper Body A", status: "active" }],
+    sets: firstTwo,
+  });
 
   const result = {
     sessions: [{ name: "Upper Body A", status: "completed" }],
     sets: [...firstTwo, { load_kg: 24, reps: 8 }],
   };
   // The first time everything is saved, but the answer gets lost. So the phone sends it again.
-  const uploads = "**/rpc/push_operations";
-  await context.route(uploads, async (route) => {
-    await route.fetch();
-    await route.abort("connectionreset");
-  });
-  await goOnline(context, appServer);
+  servers.database.lose("answers", "/rpc/push_operations");
+  await goOnline(context, servers);
   await expect.poll(() => savedOnServer(athlete)).toEqual(result);
   await expect(notUploaded).toBeVisible();
 
-  await goOffline(context, appServer);
+  await goOffline(context, servers);
   await page.reload();
   await expect(notUploaded).toBeVisible();
-  await context.unroute(uploads);
-  await goOnline(context, appServer);
+  servers.database.restore();
+  await goOnline(context, servers);
   await expect(notUploaded).toHaveCount(0);
   expect(await savedOnServer(athlete)).toEqual(result);
   await page.reload();
@@ -104,11 +107,11 @@ test("every screen opens with the server switched off", async ({
   page,
   context,
   athlete,
-  appServer,
+  servers,
 }) => {
   await signIn(page, athlete);
   await appIsOnDevice(page);
-  await goOffline(context, appServer);
+  await goOffline(context, servers);
 
   const tabs = page.getByRole("navigation");
   const opensAgain = async (heading: string) => {
@@ -151,7 +154,7 @@ const newVersionIsWaiting = (page: Page) =>
     )
     .toBe(true);
 
-test("a new version waits until the workout is over", async ({ page, athlete, appServer }) => {
+test("a new version waits until the workout is over", async ({ page, athlete, servers }) => {
   const update = page.getByRole("button", { name: "Update" });
   await signIn(page, athlete);
   await appIsOnDevice(page);
@@ -161,7 +164,7 @@ test("a new version waits until the workout is over", async ({ page, athlete, ap
   await setRow(page, PRESS, "Set 2").reps.fill("10");
   await typedRepsAreStored(page, athlete, "10");
 
-  appServer.publishNewVersion();
+  servers.publishNewVersion();
   await page.reload();
   await newVersionIsWaiting(page);
   await expect(page).toHaveTitle("Workout · Pace & Plates");
@@ -188,17 +191,17 @@ test("opening the app again starts the new version and keeps what was not upload
   page,
   context,
   athlete,
-  appServer,
+  servers,
 }) => {
   await signIn(page, athlete);
   await appIsOnDevice(page);
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   await expect(setRow(page, PRESS, "Set 1").load).toBeVisible();
-  appServer.publishNewVersion();
+  servers.publishNewVersion();
   await page.reload();
   await newVersionIsWaiting(page);
 
-  await goOffline(context, appServer);
+  await goOffline(context, servers);
   await setRow(page, PRESS, "Set 1").reps.fill("11");
   await setRow(page, PRESS, "Set 1").done.click();
   await expect(page.getByText("1 of 17 sets done")).toBeVisible();
@@ -217,7 +220,7 @@ test("opening the app again starts the new version and keeps what was not upload
   await expect(setRow(reopened, PRESS, "Set 2").reps).toHaveValue("10");
   await expect(reopened.getByText("On this device")).toBeVisible();
 
-  await goOnline(context, appServer);
+  await goOnline(context, servers);
   await expect
     .poll(async () => (await savedOnServer(athlete)).sets)
     .toEqual([{ load_kg: 24, reps: 11 }]);

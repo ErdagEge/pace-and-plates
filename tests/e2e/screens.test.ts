@@ -1,29 +1,22 @@
 import type { Page } from "@playwright/test";
 import type { Account } from "../../fixtures/local-supabase";
-import {
-  expect,
-  expectUsable,
-  loseServer,
-  saveProgram,
-  setRow,
-  signIn,
-  submitSignIn,
-  test,
-} from "./support";
+import type { Servers } from "./servers";
+import { expect, expectUsable, saveProgram, setRow, signIn, submitSignIn, test } from "./support";
 
 test.setTimeout(60_000);
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`every screen is readable and usable in the ${colorScheme} theme`, async ({
     page,
+    servers,
     athlete,
   }) => {
     await page.emulateMedia({ colorScheme });
-    await checkEveryScreen(page, athlete, "Upper Body A", "Incline dumbbell press");
+    await checkEveryScreen(page, servers, athlete, "Upper Body A", "Incline dumbbell press");
   });
 }
 
-test("the longest names fit on every screen", async ({ page, newAccount }) => {
+test("the longest names fit on every screen", async ({ page, servers, newAccount }) => {
   const word = "Donaudampfschifffahrtsgesellschaftskapitän";
   const person = await newAccount("a-very-long-email-address", `${word} ${word.slice(0, 37)}`);
   const workout = `${word} with extra shoulders, and ${word} at the end`.slice(0, 120);
@@ -55,17 +48,21 @@ test("the longest names fit on every screen", async ({ page, newAccount }) => {
       },
     ],
   });
-  await checkEveryScreen(page, person, workout, exercise);
+  await checkEveryScreen(page, servers, person, workout, exercise);
 });
 
-test("a first download that fails is explained and can be repeated", async ({ page, athlete }) => {
-  const server = await loseServer(page, "rest");
+test("a first download that fails is explained and can be repeated", async ({
+  page,
+  servers,
+  athlete,
+}) => {
+  servers.database.lose("requests", "/rest/");
   await submitSignIn(page, athlete);
   const problem = page.getByRole("heading", { name: "Your training is not on this device yet" });
   await expect(problem).toBeVisible();
   await expectUsable(page, "failed first download");
 
-  await server.restore();
+  servers.database.restore();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
@@ -152,7 +149,13 @@ test("the app can be put on a Home Screen", async ({ page, request }) => {
 });
 
 /** Walks from signing in to a finished workout and looks at everything on the way. */
-async function checkEveryScreen(page: Page, account: Account, workout: string, exercise: string) {
+async function checkEveryScreen(
+  page: Page,
+  servers: Servers,
+  account: Account,
+  workout: string,
+  exercise: string,
+) {
   await page.goto("/sign-in");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expectUsable(page, "sign-in");
@@ -176,7 +179,7 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
 
   // Another device corrects the set while this one has no connection and does the same.
   await expect(page.getByText("Synced")).toBeVisible();
-  const server = await loseServer(page, "rest");
+  await servers.database.switchOff();
   await set("Set 1").reps.fill("12");
   await set("Set 1").reps.press("Enter");
   await page.getByRole("link", { name: "Back to Today" }).click();
@@ -187,7 +190,7 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
     .update({ reps: 10 })
     .eq("status", "completed");
   expect(error).toBeNull();
-  await server.restore();
+  await servers.database.switchOn();
   await page.reload();
   await expect(page.getByText("Choose between two versions")).toBeVisible();
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();

@@ -1,23 +1,28 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page } from "@playwright/test";
-import {
-  createTestAccount,
-  deleteAccount,
-  localSupabase,
-  type Account,
-} from "../../fixtures/local-supabase";
+import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
+import { createTestAccount, deleteAccount, type Account } from "../../fixtures/local-supabase";
 import { programOperation, UPPER_LOWER, type ProgramPlan } from "../../fixtures/programs";
 import type { Json } from "../../src/data/remote/database.types";
 import type { LoadType } from "../../src/domain/loads";
+import { startServers, type Servers } from "./servers";
 
 type Fixtures = {
+  /** The app and the database, as the usual `page` reaches them. */
+  servers: Servers;
   /** Creates an empty account that only this test uses. */
   newAccount: (name: string, displayName?: string) => Promise<Account>;
   /** Someone with the Upper / Lower program and nothing logged yet. */
   athlete: Account;
-  /** A second device, next to the usual `page`. */
+  /** A second device, next to the usual `page`, with a connection of its own. */
   laptop: Page;
+  laptopServers: Servers;
 };
+
+async function withServers(provide: (servers: Servers) => Promise<void>, { project }: TestInfo) {
+  const servers = await startServers(project.use.baseURL!);
+  await provide(servers);
+  await servers.switchOff();
+}
 
 /**
  * Anything the browser complains about fails the test, even when the screen looks right.
@@ -27,9 +32,11 @@ async function withoutComplaints(page: Page, provide: (page: Page) => Promise<vo
   const complaints: string[] = [];
   const note = (text: string) => {
     const failed = text.startsWith("Failed to load resource:");
-    // WebKit's words for a request that was cut off by leaving or refreshing the page.
-    const cutOff = text.endsWith("due to access control checks.");
-    if (!failed && !cutOff) complaints.push(text);
+    // WebKit says more about a request that got no answer.
+    const noAnswer =
+      text === "CORS-preflight request was blocked" ||
+      text.endsWith("due to access control checks.");
+    if (!failed && !noAnswer) complaints.push(text);
   };
   page.on("pageerror", (error) => note(error.message));
   page.on("console", (message) => {
@@ -40,6 +47,9 @@ async function withoutComplaints(page: Page, provide: (page: Page) => Promise<vo
 }
 
 export const test = base.extend<Fixtures>({
+  servers: ({}, provide, testInfo) => withServers(provide, testInfo),
+  laptopServers: ({}, provide, testInfo) => withServers(provide, testInfo),
+  baseURL: ({ servers }, provide) => provide(servers.app.url),
   newAccount: async ({}, provide) => {
     const created: Account[] = [];
     await provide(async (name, displayName) => {
@@ -55,8 +65,8 @@ export const test = base.extend<Fixtures>({
     await provide(athlete);
   },
   page: ({ page }, provide) => withoutComplaints(page, provide),
-  laptop: async ({ browser }, provide) => {
-    const context = await browser.newContext();
+  laptop: async ({ browser, laptopServers }, provide) => {
+    const context = await browser.newContext({ baseURL: laptopServers.app.url });
     await withoutComplaints(await context.newPage(), provide);
     await context.close();
   },
@@ -96,16 +106,6 @@ export async function signOut(page: Page) {
 export async function pressSignOut(page: Page) {
   await page.getByRole("link", { name: "Profile" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-}
-
-/**
- * The app itself keeps loading, but its server cannot be reached until `restore` is called.
- * With `part` set to "rest", signing in still works and only uploads and downloads fail.
- */
-export async function loseServer(page: Page, part?: "rest") {
-  const server = `${localSupabase().url}/${part ? `${part}/` : ""}**`;
-  await page.context().route(server, (route) => route.abort("connectionrefused"));
-  return { restore: () => page.context().unroute(server) };
 }
 
 /** One set on the workout screen. */

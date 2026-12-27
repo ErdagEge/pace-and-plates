@@ -1,6 +1,5 @@
 import {
   expect,
-  loseServer,
   pressSignOut,
   savedOnServer,
   setRow,
@@ -10,25 +9,29 @@ import {
   test,
 } from "./support";
 
-test("problems with signing in are explained", async ({ page, athlete }) => {
+test("problems with signing in are explained", async ({ page, servers, athlete }) => {
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(athlete.email);
   await page.getByLabel("Password").fill(athlete.password);
 
-  const server = await loseServer(page);
+  await servers.database.switchOff();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("No connection to the server.")).toBeVisible();
-  await server.restore();
+  await servers.database.switchOn();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
 
-test("signing out never loses changes that are not uploaded", async ({ page, athlete }) => {
+test("signing out never loses changes that are not uploaded", async ({
+  page,
+  servers,
+  athlete,
+}) => {
   await signIn(page, athlete);
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   await expect(page.getByText("Synced")).toBeVisible();
 
-  const server = await loseServer(page);
+  await servers.database.switchOff();
   await setRow(page, "Push-up", "Set 1").reps.fill("18");
   await setRow(page, "Push-up", "Set 1").done.click();
   await expect(page.getByText("On this device")).toBeVisible();
@@ -43,7 +46,7 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
   await expect(page).toHaveURL("/sign-in");
   // Without a connection, too, nothing here can open the account again.
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
-  await server.restore();
+  await servers.database.switchOn();
   expect((await savedOnServer(athlete)).sets).toEqual([]);
 
   // It was kept for its owner and uploads at the next sign-in.
@@ -55,6 +58,7 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
 
 test("signing out without a connection forgets an expired sign-in too", async ({
   page,
+  servers,
   athlete,
 }) => {
   await signIn(page, athlete);
@@ -63,7 +67,7 @@ test("signing out without a connection forgets an expired sign-in too", async ({
     const stored = JSON.parse(localStorage.getItem("pace.auth")!);
     localStorage.setItem("pace.auth", JSON.stringify({ ...stored, expires_at: 1 }));
   });
-  await loseServer(page);
+  await servers.database.switchOff();
   await signOut(page);
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
