@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 import { localSupabase } from "./fixtures/local-supabase";
 
 /** Every test runs against the production build and the database on this machine. */
@@ -25,6 +25,8 @@ export default defineConfig({
     { name: "phone-360", use: { ...phone, viewport: { width: 360, height: 740 } } },
     { name: "phone-390", use: { ...phone, viewport: { width: 390, height: 844 } } },
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+    // The engine behind Safari. GitHub installs it, not every development machine has it.
+    ...(process.env.CI ? [{ name: "iphone", use: devices["iPhone 15"] }] : []),
   ],
   webServer: {
     command: `npm run build && npm run start -- --port ${PORT}`,
