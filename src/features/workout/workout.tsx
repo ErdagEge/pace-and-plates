@@ -183,6 +183,15 @@ function CloseWorkout({ id, done, total }: { id: string; done: number; total: nu
   const finish = () => void close(finishWorkout(db, id));
   const discard = () => void close(discardWorkout(db, id));
 
+  /** Counts what is saved, because a set ticked a moment ago is not on the screen yet. */
+  async function askToFinish() {
+    const saved = await loadWorkout(db, id);
+    if (!saved) return;
+    const { done, total } = countSets(saved.exercises.flatMap(({ sets }) => sets));
+    if (done === total) finish();
+    else setQuestion(done === 0 ? "nothing done" : "finish early");
+  }
+
   const dialog = {
     "finish early": {
       title: left === 1 ? "1 set is not done" : `${left} sets are not done`,
@@ -220,12 +229,7 @@ function CloseWorkout({ id, done, total }: { id: string; done: number; total: nu
           Not saved. Check that this device has free storage and try again.
         </p>
       )}
-      <Button
-        size="large"
-        onClick={() =>
-          left === 0 ? finish() : setQuestion(done === 0 ? "nothing done" : "finish early")
-        }
-      >
+      <Button size="large" onClick={() => void askToFinish()}>
         Finish workout
       </Button>
       <Button look="danger" onClick={() => setQuestion("discard")}>

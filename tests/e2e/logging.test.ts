@@ -57,6 +57,7 @@ test("bodyweight sets need no load", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Push-up" }).getByText("Bodyweight")).toHaveCount(2);
   await pushUps.reps.fill("18");
   await pushUps.done.click();
+  // At once, before the tick is on the screen. It counts all the same.
   await page.getByRole("button", { name: "Finish workout" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(page).toHaveURL(/\/training\/session/);
