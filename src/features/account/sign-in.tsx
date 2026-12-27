@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { cleanUp, signIn, useAccount } from "@/data/account";
+import { HomeScreenSteps } from "@/features/shell/home-screen-steps";
 import { Button } from "@/ui/button";
 import { TextField } from "@/ui/text-field";
 
@@ -38,6 +39,8 @@ export function SignIn({ demoAccounts }: { demoAccounts: DemoAccount[] }) {
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
       <h1 className="text-5xl/none">Pace & Plates</h1>
       <p className="mt-3 text-muted-foreground">Your training log.</p>
+      {/* First, because the app on the Home Screen has a sign-in of its own. */}
+      <HomeScreenSteps className="mt-8" />
 
       <form onSubmit={onSubmit} className="mt-10 grid gap-5">
         <TextField

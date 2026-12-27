@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeScreenSteps } from "@/features/shell/home-screen-steps";
 import { PageTitle } from "@/ui/page-title";
 import { RenewSignIn } from "./renew-sign-in";
 import { SignOutButton } from "./sign-out-button";
@@ -22,6 +23,7 @@ export function Profile() {
         {phase === "sign_in_needed" && <RenewSignIn />}
       </section>
 
+      <HomeScreenSteps className="mt-10" />
       <SignOutButton db={db} engine={engine} className="mt-10 w-full sm:w-auto" />
     </>
   );

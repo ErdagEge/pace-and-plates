@@ -1,7 +1,15 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Account } from "../../fixtures/local-supabase";
-import { expect, loseServer, saveProgram, setRow, signIn, submitSignIn, test } from "./support";
+import {
+  expect,
+  expectUsable,
+  loseServer,
+  saveProgram,
+  setRow,
+  signIn,
+  submitSignIn,
+  test,
+} from "./support";
 
 test.setTimeout(60_000);
 
@@ -55,7 +63,7 @@ test("a first download that fails is explained and can be repeated", async ({ pa
   await submitSignIn(page, athlete);
   const problem = page.getByRole("heading", { name: "Your training is not on this device yet" });
   await expect(problem).toBeVisible();
-  await check(page, "failed first download");
+  await expectUsable(page, "failed first download");
 
   await server.restore();
   await page.getByRole("button", { name: "Try again" }).click();
@@ -75,7 +83,7 @@ test("a device without free storage is explained, and works once there is some",
   });
   await submitSignIn(page, athlete);
   await expect(page.getByRole("heading", { name: "No access to storage" })).toBeVisible();
-  await check(page, "no storage");
+  await expectUsable(page, "no storage");
 
   await page.evaluate(() => sessionStorage.setItem("space", "yes"));
   await page.getByRole("button", { name: "Try again" }).click();
@@ -102,18 +110,56 @@ test("a browser that blocks all site data is explained", async ({ context }) => 
 test("an address that does not exist leads back to Today", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
-  await check(page, "unknown page");
+  await expectUsable(page, "unknown page");
+});
+
+test("in the browser of an iPhone the steps for the Home Screen are explained", async ({
+  page,
+  athlete,
+}) => {
+  // Only iPhones and iPads tell pages whether they were opened from the Home Screen.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
+    Object.defineProperty(navigator, "standalone", { get: () => sessionStorage.opened === "app" });
+  });
+  const steps = page.getByRole("heading", { name: "Add it to your Home Screen" });
+  await page.goto("/sign-in");
+  await expect(steps).toBeVisible();
+  await expectUsable(page, "sign-in on an iPhone");
+  await signIn(page, athlete);
+  await page.getByRole("link", { name: "Profile" }).click();
+  await expect(steps).toBeVisible();
+  await expectUsable(page, "profile on an iPhone");
+
+  await page.evaluate(() => (sessionStorage.opened = "app"));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your data" })).toBeVisible();
+  await expect(steps).toHaveCount(0);
+});
+
+test("the app can be put on a Home Screen", async ({ page, request }) => {
+  await page.goto("/sign-in");
+  const address = async (rel: string) =>
+    (await page.locator(`link[rel="${rel}"]`).getAttribute("href"))!;
+  const manifest = await (await request.get(await address("manifest"))).json();
+  expect(manifest).toMatchObject({ name: "Pace & Plates", start_url: "/", display: "standalone" });
+
+  const icons = manifest.icons.map(({ src }: { src: string }) => src);
+  for (const icon of [await address("apple-touch-icon"), ...icons]) {
+    const answer = await request.get(icon);
+    expect(answer.headers()["content-type"], icon).toMatch(/^image\/(png|svg)/);
+  }
 });
 
 /** Walks from signing in to a finished workout and looks at everything on the way. */
 async function checkEveryScreen(page: Page, account: Account, workout: string, exercise: string) {
   await page.goto("/sign-in");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await check(page, "sign-in");
+  await expectUsable(page, "sign-in");
 
   await signIn(page, account);
   await expect(page.getByRole("button", { name: `Start ${workout}` })).toBeVisible();
-  await check(page, "Today");
+  await expectUsable(page, "Today");
 
   await page.getByRole("button", { name: `Start ${workout}` }).click();
   const set = (name: string) => setRow(page, exercise, name);
@@ -121,52 +167,27 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
   await set("Set 1").done.click();
   await set("Set 2").done.click();
   await expect(page.getByText("Enter how many reps you did.")).toBeVisible();
-  await check(page, "workout");
+  await expectUsable(page, "workout");
 
   await page.getByRole("button", { name: "Finish workout" }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
-  await check(page, "finish question");
+  await expectUsable(page, "finish question");
   await page.getByRole("button", { name: "Keep going" }).click();
 
   await page.getByRole("link", { name: "Back to Today" }).click();
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
-  await check(page, "Today with an active workout");
+  await expectUsable(page, "Today with an active workout");
   await page.getByRole("link", { name: "Training" }).click();
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
-  await check(page, "Training");
+  await expectUsable(page, "Training");
 
   await page.getByRole("link", { name: "Resume" }).click();
   await page.getByRole("button", { name: "Finish workout" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(page.getByText("11 reps")).toBeVisible();
-  await check(page, "finished workout");
+  await expectUsable(page, "finished workout");
 
   await page.getByRole("link", { name: "Profile" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await check(page, "profile");
-}
-
-async function check(page: Page, screen: string) {
-  // Colours are measured, so running transitions have to end first. Some are cut short.
-  await page.evaluate(() =>
-    Promise.allSettled(document.getAnimations().map(({ finished }) => finished)),
-  );
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(
-    violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target).join(", ")}`),
-    screen,
-  ).toEqual([]);
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, `${screen} scrolls sideways`).toBe(0);
-
-  const small = await page.evaluate(() =>
-    [...document.querySelectorAll("a, button, input:not([type=hidden])")]
-      .map((element) => ({ box: element.getBoundingClientRect(), text: element.textContent }))
-      .filter(({ box }) => box.width > 0 && box.height < 44)
-      .map(({ box, text }) => `${text} (${Math.round(box.height)} px)`),
-  );
-  expect(small, `${screen} has targets that are hard to hit`).toEqual([]);
+  await expectUsable(page, "profile");
 }

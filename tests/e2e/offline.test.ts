@@ -1,6 +1,14 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { startAppServer, type AppServer } from "./app-server";
-import { expect, savedOnServer, setRow, signIn, test as base, typedRepsAreStored } from "./support";
+import {
+  expect,
+  expectUsable,
+  savedOnServer,
+  setRow,
+  signIn,
+  test as base,
+  typedRepsAreStored,
+} from "./support";
 
 const PRESS = "Incline dumbbell press";
 
@@ -150,6 +158,7 @@ test("a new version waits until the workout is over", async ({ page, athlete, ap
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
 
   await expect(page.getByText("A new version is ready.")).toBeVisible();
+  await expectUsable(page, "a new version");
   await expect(page).toHaveTitle("Workout · Pace & Plates");
   await update.click();
   await expect(page).toHaveTitle("Workout · Pace & Plates 2");

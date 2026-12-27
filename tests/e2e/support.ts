@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type Page } from "@playwright/test";
 import {
   createTestAccount,
@@ -130,4 +131,30 @@ export async function savedOnServer({ client }: Account) {
     client.from("session_sets").select("load_kg, reps").eq("status", "completed").order("position"),
   ]);
   return { sessions: sessions.data, sets: sets.data };
+}
+
+/** Colours, labels and roles, nothing that sticks out, and nothing too small for a thumb. */
+export async function expectUsable(page: Page, screen: string) {
+  // Colours are measured, so running transitions have to end first. Some are cut short.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().map(({ finished }) => finished)),
+  );
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(
+    violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target).join(", ")}`),
+    screen,
+  ).toEqual([]);
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `${screen} scrolls sideways`).toBe(0);
+
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll("a, button, input:not([type=hidden])")]
+      .map((element) => ({ box: element.getBoundingClientRect(), text: element.textContent }))
+      .filter(({ box }) => box.width > 0 && box.height < 44)
+      .map(({ box, text }) => `${text} (${Math.round(box.height)} px)`),
+  );
+  expect(small, `${screen} has targets that are hard to hit`).toEqual([]);
 }
