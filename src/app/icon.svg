@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A weight plate that is also a stopwatch. -->
+  <rect width="512" height="512" fill="#245744" />
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#c9f560" stroke-width="62" />
+  <path d="M256 256 320 192" stroke="#f5f4ee" stroke-width="34" stroke-linecap="round" />
+  <circle cx="256" cy="256" r="34" fill="#f5f4ee" />
+</svg>

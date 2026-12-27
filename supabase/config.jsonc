@@ -1,0 +1,33 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "pace-and-plates",
+  "api": {
+    "port": 54321,
+    // Only `public` is reachable from the app. Helpers live in `private`.
+    "schemas": ["public"],
+    "max_rows": 1000,
+  },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    // Demo accounts come from `npm run db:demo`, which uses the same upload path as the app.
+    "seed": { "enabled": false },
+  },
+  "auth": {
+    "site_url": "http://localhost:3000",
+    "additional_redirect_urls": [],
+    // Accounts are created by an administrator until friends are invited in Phase 4.
+    "enable_signup": false,
+    "minimum_password_length": 10,
+    // Automated tests sign in far more often than a person does.
+    "rate_limit": { "sign_in_sign_ups": 1000, "token_refresh": 1000 },
+  },
+  // Off until a phase needs them, which also makes `supabase start` faster.
+  "realtime": { "enabled": false },
+  "storage": { "enabled": false },
+  "studio": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "local_smtp": { "enabled": false },
+}

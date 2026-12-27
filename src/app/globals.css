@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/*
+ * Colours by purpose. Text pairs reach 4.5:1 and input borders 3:1 in both themes.
+ * Lime is a background for dark text. In the light theme it never carries text or icons.
+ */
+:root {
+  color-scheme: light dark;
+  --background: #f5f4ee;
+  --foreground: #171918;
+  --card: #ffffff;
+  --muted-foreground: #62675f;
+  --accent: #e2e6df;
+  --border: #dcdbd2;
+  --input: #82877f;
+  --primary: #245744;
+  --primary-foreground: #f5f4ee;
+  --destructive: #a94517;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #171918;
+    --foreground: #f5f4ee;
+    --card: #222524;
+    --muted-foreground: #929790;
+    --accent: #292f1f;
+    --border: #343836;
+    --input: #747a73;
+    --primary: #c9f560;
+    --primary-foreground: #171918;
+    --destructive: #e97945;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+
+  /* The same in both themes. */
+  --color-charcoal: #171918;
+  --color-warm-white: #f5f4ee;
+  --color-forest: #245744;
+  --color-forest-muted: #d3dad2;
+  --color-lime: #c9f560;
+
+  --font-sans: var(--font-inter), var(--font-inter-ext), ui-sans-serif, system-ui, sans-serif;
+  --font-heading:
+    var(--font-manrope), var(--font-manrope-ext), ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme {
+  /* For a line that is usually gone again in a moment. Until it shows, it takes up no space. */
+  --animate-late: late 1ms 1.5s backwards;
+  @keyframes late {
+    from {
+      visibility: hidden;
+      margin-bottom: -2.75rem;
+    }
+  }
+}
+
+@layer base {
+  html {
+    /* Keeps whatever is scrolled to clear of the sticky header and the navigation. */
+    scroll-padding-block: calc(5rem + env(safe-area-inset-top)) 10rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-heading font-extrabold tracking-tight text-balance;
+  }
+
+  a,
+  button {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

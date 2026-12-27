@@ -1,0 +1,23 @@
+# dependencies and builds
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# local settings and secrets
+.env*
+!.env.example
+
+# Supabase CLI state
+supabase/.temp/
+supabase/.branches/
+
+# test output
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+.DS_Store
+*.log
