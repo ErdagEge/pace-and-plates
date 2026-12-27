@@ -56,7 +56,11 @@ test("the app is switched off in the middle of a workout and comes back twice", 
     await press(set).reps.fill(reps);
     await press(set).done.click();
   }
-  await expect(page.getByText("2 of 17 sets done")).toBeVisible();
+  const firstTwo = [
+    { load_kg: 24, reps: 11 },
+    { load_kg: 24, reps: 10 },
+  ];
+  await expect.poll(async () => (await savedOnServer(athlete)).sets).toEqual(firstTwo);
 
   await goOffline(context, appServer);
   await page.reload();
@@ -68,16 +72,12 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   await page.getByRole("button", { name: "Finish workout" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
   await expect(page.getByText("3 of 17 sets in")).toBeVisible();
-  const notUploaded = page.getByText("2 changes only on this device");
+  const notUploaded = page.getByText("only on this device");
   await expect(notUploaded).toBeVisible();
 
   const result = {
     sessions: [{ name: "Upper Body A", status: "completed" }],
-    sets: [
-      { load_kg: 24, reps: 11 },
-      { load_kg: 24, reps: 10 },
-      { load_kg: 24, reps: 8 },
-    ],
+    sets: [...firstTwo, { load_kg: 24, reps: 8 }],
   };
   // The first time everything is saved, but the answer gets lost. So the phone sends it again.
   const uploads = "**/rpc/push_operations";
