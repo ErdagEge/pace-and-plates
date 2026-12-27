@@ -17,7 +17,7 @@ export type SyncPhase = "working" | "retrying" | "sign_in_needed";
 const FIRST_RETRY = 2_000;
 const LONGEST_RETRY = 60_000;
 
-/** The screens report a database that cannot be read. */
+/** The screens report storage that stopped working. */
 const ignore = () => {};
 
 /** Decides when to sync: after every change, when asked, and again after a failure. */

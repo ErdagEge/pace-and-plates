@@ -18,8 +18,9 @@ import { getSupabase } from "@/data/remote/supabase";
 import { SyncEngine } from "@/data/sync/engine";
 import { deviceTimeZone } from "@/domain/calendar";
 import { Button } from "@/ui/button";
-import { Message } from "@/ui/message";
+import { MessagePage } from "@/ui/message";
 import { SignOutButton } from "./sign-out-button";
+import { StorageBlocked } from "./storage-blocked";
 
 type SignedIn = {
   account: Account;
@@ -56,7 +57,28 @@ export function SignedInOnly({ children }: { children: ReactNode }) {
   );
 }
 
-function AccountData({ account, children }: { account: Account; children: ReactNode }) {
+type AccountDataProps = { account: Account; children: ReactNode };
+
+/** Opens the database first. Queries say nothing when the browser refuses to open it. */
+function AccountData(props: AccountDataProps) {
+  const [attempt, setAttempt] = useState(1);
+  const [result, setResult] = useState<{ attempt: number; opened: boolean }>();
+
+  useEffect(() => {
+    openDatabase(props.account.id)
+      .open()
+      .then(
+        () => setResult({ attempt, opened: true }),
+        () => setResult({ attempt, opened: false }),
+      );
+  }, [props.account.id, attempt]);
+
+  if (result?.attempt !== attempt) return null;
+  if (!result.opened) return <StorageBlocked onRetry={() => setAttempt(attempt + 1)} />;
+  return <OpenAccount {...props} />;
+}
+
+function OpenAccount({ account, children }: AccountDataProps) {
   const [{ db, engine }] = useState(() => {
     const db = openDatabase(account.id);
     return { db, engine: new SyncEngine(db, accountRemote(getSupabase(), account.id)) };
@@ -93,10 +115,10 @@ function AccountData({ account, children }: { account: Account; children: ReactN
 function FirstDownload({ db, engine }: { db: LocalDatabase; engine: SyncEngine }) {
   const phase = useSyncPhase(engine);
   if (phase === "working") {
-    return <Message title="Getting your training" />;
+    return <MessagePage title="Getting your training" />;
   }
   return (
-    <Message
+    <MessagePage
       title="Your training is not on this device yet"
       action={
         <>
@@ -107,8 +129,8 @@ function FirstDownload({ db, engine }: { db: LocalDatabase; engine: SyncEngine }
     >
       {phase === "sign_in_needed"
         ? "Your sign-in has expired. Sign out and in again to download it."
-        : "The server cannot be reached. Check your internet. The download starts by itself when you are back online."}
-    </Message>
+        : "The download did not work. Check your internet. It is tried again by itself."}
+    </MessagePage>
   );
 }
 

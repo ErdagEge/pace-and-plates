@@ -58,12 +58,16 @@ export async function saveProgram({ id, client }: Account, plan: ProgramPlan) {
   if (error) throw error;
 }
 
-export async function signIn(page: Page, { email, password }: Account) {
+export async function signIn(page: Page, account: Account) {
+  await submitSignIn(page, account);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("day");
+}
+
+export async function submitSignIn(page: Page, { email, password }: Account) {
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("day");
 }
 
 export async function signOut(page: Page) {
@@ -71,9 +75,12 @@ export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).click();
 }
 
-/** The app itself keeps loading, but its server cannot be reached until `restore` is called. */
-export async function loseServer(page: Page) {
-  const server = `${localSupabase().url}/**`;
+/**
+ * The app itself keeps loading, but its server cannot be reached until `restore` is called.
+ * With `part` set to "rest", signing in still works and only uploads and downloads fail.
+ */
+export async function loseServer(page: Page, part?: "rest") {
+  const server = `${localSupabase().url}/${part ? `${part}/` : ""}**`;
   await page.context().route(server, (route) => route.abort("connectionrefused"));
   return { restore: () => page.context().unroute(server) };
 }

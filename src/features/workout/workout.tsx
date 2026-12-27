@@ -19,7 +19,7 @@ import { useSignedIn } from "@/features/account/signed-in";
 import { SyncStatus } from "@/features/account/sync-status";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { Message } from "@/ui/message";
+import { MessagePage } from "@/ui/message";
 import { ProgressBar } from "@/ui/progress-bar";
 import { SET_COLUMNS, SetRow } from "./set-row";
 
@@ -32,16 +32,20 @@ export function WorkoutPage() {
   const workout = useLiveQuery(() => loadWorkout(db, id), [db, id]);
   const drafts = useDraftsOnOpening(db);
 
+  // Fetched ahead, so that finishing also works when the connection is gone by then.
+  const result = `/training/session?id=${id}`;
+  useEffect(() => router.prefetch(result), [result, router]);
+
   // Also when it was finished on another device while this screen was open.
   const status = workout?.status;
   useEffect(() => {
-    if (status === "completed") router.replace(`/training/session?id=${id}`);
+    if (status === "completed") router.replace(result);
     if (status === "discarded") router.replace("/");
-  }, [status, id, router]);
+  }, [status, result, router]);
 
   if (workout === null) {
     return (
-      <Message
+      <MessagePage
         title="This workout is not on this device"
         action={
           <Button asChild>
@@ -50,7 +54,7 @@ export function WorkoutPage() {
         }
       >
         It may have been started on another device that is still offline.
-      </Message>
+      </MessagePage>
     );
   }
   if (!drafts || workout?.status !== "active") return null;

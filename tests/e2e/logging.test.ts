@@ -96,12 +96,13 @@ test("the keyboard is enough", async ({ page }) => {
   await expect(setRow(page, PRESS, "Set 2").load).toBeFocused();
 });
 
-test("sets logged without a connection upload once when it returns", async ({
+test("a workout can be finished without a connection and uploads once when it returns", async ({
   page,
   context,
   athlete,
 }) => {
   await expect(page.getByText("Synced")).toBeVisible();
+  await page.waitForLoadState("networkidle"); // The next page is fetched ahead.
   await context.setOffline(true);
   for (const [name, reps] of [
     ["Set 1", "11"],
@@ -112,12 +113,22 @@ test("sets logged without a connection upload once when it returns", async ({
   }
   await expect(page.getByText("On this device")).toBeVisible();
   await expect(page.getByText("2 of 17 sets done")).toBeVisible();
-  expect((await savedOnServer(athlete)).sets).toEqual([]);
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await expect(page.getByText("10 reps")).toBeVisible();
+  expect(await savedOnServer(athlete)).toEqual({
+    sessions: [{ name: "Upper Body A", status: "active" }],
+    sets: [],
+  });
 
   await context.setOffline(false);
-  await expect(page.getByText("Synced")).toBeVisible();
-  expect((await savedOnServer(athlete)).sets).toEqual([
-    { load_kg: 24, reps: 11 },
-    { load_kg: 24, reps: 10 },
-  ]);
+  await expect
+    .poll(() => savedOnServer(athlete))
+    .toEqual({
+      sessions: [{ name: "Upper Body A", status: "completed" }],
+      sets: [
+        { load_kg: 24, reps: 11 },
+        { load_kg: 24, reps: 10 },
+      ],
+    });
 });

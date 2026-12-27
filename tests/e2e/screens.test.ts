@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { Account } from "../../fixtures/local-supabase";
-import { expect, saveProgram, setRow, signIn, test } from "./support";
+import { expect, loseServer, saveProgram, setRow, signIn, submitSignIn, test } from "./support";
 
 test.setTimeout(60_000);
 
@@ -50,6 +50,61 @@ test("the longest names fit on every screen", async ({ page, newAccount }) => {
   await checkEveryScreen(page, person, workout, exercise);
 });
 
+test("a first download that fails is explained and can be repeated", async ({ page, athlete }) => {
+  const server = await loseServer(page, "rest");
+  await submitSignIn(page, athlete);
+  const problem = page.getByRole("heading", { name: "Your training is not on this device yet" });
+  await expect(problem).toBeVisible();
+  await check(page, "failed first download");
+
+  await server.restore();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+});
+
+test("a device without free storage is explained, and works once there is some", async ({
+  page,
+  athlete,
+}) => {
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...details) {
+      if (!sessionStorage.getItem("space")) throw new DOMException("Full", "QuotaExceededError");
+      return open.apply(this, details);
+    };
+  });
+  await submitSignIn(page, athlete);
+  await expect(page.getByRole("heading", { name: "No access to storage" })).toBeVisible();
+  await check(page, "no storage");
+
+  await page.evaluate(() => sessionStorage.setItem("space", "yes"));
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(page.getByText("Synced")).toBeVisible();
+});
+
+test("a browser that blocks all site data is explained", async ({ context }) => {
+  // Not the usual `page`, because the browser is meant to complain here.
+  const page = await context.newPage();
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get: () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    }),
+  );
+  for (const path of ["/", "/sign-in"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "No access to storage" })).toBeVisible();
+  }
+});
+
+test("an address that does not exist leads back to Today", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
+  await check(page, "unknown page");
+});
+
 /** Walks from signing in to a finished workout and looks at everything on the way. */
 async function checkEveryScreen(page: Page, account: Account, workout: string, exercise: string) {
   await page.goto("/sign-in");
@@ -92,8 +147,10 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
 }
 
 async function check(page: Page, screen: string) {
-  // Colours are measured, so running transitions have to end first.
-  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+  // Colours are measured, so running transitions have to end first. Some are cut short.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().map(({ finished }) => finished)),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target).join(", ")}`),
