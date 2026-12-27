@@ -34,16 +34,17 @@ export const test = base.extend<Fixtures>({
   // Anything the browser complains about fails the test, even when the screen looks right.
   page: async ({ page, baseURL }, provide) => {
     const complaints: string[] = [];
-    page.on("pageerror", (error) => complaints.push(error.message));
-    page.on("console", (message) => {
-      const text = message.text();
+    const note = (text: string) => {
       // Failed requests are part of some tests. What the app makes of them is on the screen.
-      const failed = text.startsWith("Failed to load resource:");
+      if (text.startsWith("Failed to load resource:")) return;
       // WebKit's words for a request to the app itself that was cut off by leaving the page.
-      const cutOff =
-        text.includes(`${new URL(baseURL!).host}/`) &&
-        text.endsWith("due to access control checks.");
-      if (message.type() === "error" && !failed && !cutOff) complaints.push(text);
+      const toItself = text.includes(`${new URL(baseURL!).host}/`);
+      if (toItself && text.endsWith("due to access control checks.")) return;
+      complaints.push(text);
+    };
+    page.on("pageerror", (error) => note(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") note(message.text());
     });
     await provide(page);
     expect(complaints).toEqual([]);
