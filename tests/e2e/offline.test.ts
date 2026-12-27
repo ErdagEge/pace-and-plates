@@ -145,6 +145,23 @@ test("every screen opens with the server switched off", async ({
   await opensAgain("Pace & Plates");
 });
 
+test("the app opens when the browser cannot read what it stored", async ({
+  page,
+  context,
+  athlete,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only here can a test reach into the service worker");
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  // As Safari 17 did: https://github.com/WebKit/WebKit/pull/18217
+  await context.serviceWorkers()[0]!.evaluate(() => {
+    CacheStorage.prototype.match = () => Promise.reject(new TypeError("Internal error"));
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+});
+
 const newVersionIsWaiting = (page: Page) =>
   expect
     .poll(() =>

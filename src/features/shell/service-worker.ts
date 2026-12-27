@@ -44,9 +44,7 @@ export function serviceWorker({ version, pages, files }: Shell) {
     await caches.delete(version);
     const cache = await caches.open(version);
     await Promise.all([
-      ...files.map(async (file) =>
-        cache.put(file, (await caches.match(file)) ?? (await load(file))),
-      ),
+      ...files.map(async (file) => cache.put(file, (await find(file)) ?? (await load(file)))),
       ...pages.flatMap((page) => [
         loadPage(page).then((response) => cache.put(page, response)),
         loadPage(page, { RSC: "1" }).then((response) => cache.put(contentOf(page), response)),
@@ -87,7 +85,12 @@ export function serviceWorker({ version, pages, files }: Shell) {
   }
 
   async function stored(key: string, request: Request) {
-    return (await caches.match(key, { cacheName: version })) ?? fetch(request);
+    return (await find(key, { cacheName: version })) ?? fetch(request);
+  }
+
+  /** Reading failed in Safari 16.4 and 17 when the app was opened. The server can still help. */
+  function find(key: string, options?: MultiCacheQueryOptions) {
+    return caches.match(key, options).catch(() => undefined);
   }
 }
 
