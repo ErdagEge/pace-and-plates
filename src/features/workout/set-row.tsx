@@ -44,8 +44,8 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
 
   const savedLoad = set.load_kg === null ? "" : loadNumber(set.load_kg, units);
   const savedReps = set.reps === null ? "" : String(set.reps);
-  const [load, setLoad] = useFieldText(savedLoad, draft?.load);
-  const [reps, setReps] = useFieldText(savedReps, draft?.reps);
+  const [load, setLoad] = useFieldText(savedLoad, done, draft?.load);
+  const [reps, setReps] = useFieldText(savedReps, done, draft?.reps);
   const [problem, setProblem] = useState<Problem | null>(null);
   const loadInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);

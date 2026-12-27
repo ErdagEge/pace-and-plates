@@ -80,6 +80,50 @@ test("a workout can be discarded, and only after a question", async ({ page, ath
     .toEqual([{ name: "Upper Body A", status: "discarded" }]);
 });
 
+test("a set finished on another device replaces what was half-typed here", async ({
+  page,
+  browser,
+  athlete,
+}) => {
+  const set = setRow(page, PRESS, "Set 1");
+  await set.load.fill("26");
+  await set.reps.fill("12");
+
+  const laptop = await browser.newContext();
+  const other = await laptop.newPage();
+  await signIn(other, athlete);
+  await other.getByRole("link", { name: "Resume" }).click();
+  await setRow(other, PRESS, "Set 1").reps.fill("9");
+  await setRow(other, PRESS, "Set 1").done.click();
+  await expect.poll(async () => (await savedOnServer(athlete)).sets).toHaveLength(1);
+  await laptop.close();
+
+  // Ticking another set also fetches the result from the laptop.
+  await setRow(page, PRESS, "Set 2").reps.fill("10");
+  await setRow(page, PRESS, "Set 2").done.click();
+  await expect(set.done).toHaveAttribute("aria-pressed", "true");
+  await expect(set.load).toHaveValue("24");
+  await expect(set.reps).toHaveValue("9");
+
+  await page.reload();
+  await expect(set.load).toHaveValue("24");
+  await expect(set.reps).toHaveValue("9");
+  // Passing through a field is not a correction.
+  await set.load.focus();
+  await set.reps.focus();
+  await set.reps.blur();
+  await expect(set.reps).toHaveValue("9");
+  await setRow(page, PRESS, "Set 3").reps.fill("8");
+  await setRow(page, PRESS, "Set 3").done.click();
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual([
+      { load_kg: 24, reps: 9 },
+      { load_kg: 24, reps: 10 },
+      { load_kg: 24, reps: 8 },
+    ]);
+});
+
 test("the keyboard is enough", async ({ page }) => {
   const first = setRow(page, PRESS, "Set 1");
   await first.load.focus();
