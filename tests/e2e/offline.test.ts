@@ -205,6 +205,9 @@ test("opening the app again starts the new version and keeps what was not upload
   await setRow(page, PRESS, "Set 2").reps.fill("10");
   await typedRepsAreStored(page, athlete, "10");
   await page.close();
+  // Wait until the old version has stopped. Someone who is faster than that gets the old version
+  // once more, but Chromium loses the request when a test tool is attached.
+  await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
 
   const reopened = await context.newPage();
   await reopened.goto("/");
