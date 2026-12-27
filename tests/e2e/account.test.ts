@@ -41,6 +41,24 @@ test("signing out never loses changes that are not uploaded", async ({ page, ath
     .toEqual([{ load_kg: null, reps: 18 }]);
 });
 
+test("signing out in one tab closes the account in the others", async ({ page, athlete }) => {
+  await signIn(page, athlete);
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+  const second = await page.context().newPage();
+  await second.goto("/training");
+  await expect(second.getByRole("heading", { name: "Upper / Lower" })).toBeVisible();
+
+  await signOut(page);
+  await expect(second).toHaveURL("/sign-in");
+  await expect(second.getByText("Upper / Lower")).toHaveCount(0);
+
+  await signIn(second, athlete);
+  await second.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(second.getByText("Synced")).toBeVisible();
+  // The first tab was waiting on the sign-in page and follows.
+  await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
+});
+
 test("an expired sign-in keeps the workout open and can be renewed in place", async ({
   page,
   athlete,

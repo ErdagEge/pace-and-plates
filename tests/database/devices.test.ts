@@ -87,6 +87,26 @@ describe("one phone", () => {
     expect(await serverCount("session_sets", "completed")).toBe(3);
   });
 
+  it("saves everything once when several tabs upload the same queue together", async () => {
+    const phone = newDevice();
+    await phone.sync();
+    const id = await startWorkout(phone.db, (await plannedWorkout(phone.db)).id, zone);
+    const [first, second] = await setsOf(phone.db, id);
+    await logSet(phone.db, first!.id, { load_kg: 24, reps: 11 });
+    await logSet(phone.db, second!.id, { load_kg: 24, reps: 10 });
+    await logSet(phone.db, second!.id, { load_kg: 24, reps: 9 });
+
+    await Promise.all([phone.sync(), phone.sync(), phone.sync()]);
+    expect(await phone.db.outbox.count()).toBe(0);
+    expect(await serverCount("sessions", "active")).toBe(1);
+    expect((await setsOf(phone.db, id)).slice(0, 2).map(({ reps }) => reps)).toEqual([11, 9]);
+
+    // The next edit continues from the right revision.
+    await logSet(phone.db, first!.id, { load_kg: 24, reps: 12 });
+    await phone.sync();
+    expect(await phone.db.outbox.count()).toBe(0);
+  });
+
   it("holds exactly what the server holds after a sync", async () => {
     const phone = newDevice();
     await phone.sync();
