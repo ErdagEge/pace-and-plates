@@ -56,7 +56,7 @@ export function serviceWorker({ version, pages, files }: Shell) {
 
   async function removeOlderVersions() {
     const versions = await caches.keys();
-    const older = versions.slice(0, versions.indexOf(version));
+    const older = versions.slice(0, Math.max(0, versions.indexOf(version)));
     await Promise.all(older.map((name) => caches.delete(name)));
   }
 
@@ -87,7 +87,6 @@ export function serviceWorker({ version, pages, files }: Shell) {
   }
 
   async function stored(key: string, request: Request) {
-    const cache = await caches.open(version);
-    return (await cache.match(key)) ?? fetch(request);
+    return (await caches.match(key, { cacheName: version })) ?? fetch(request);
   }
 }
