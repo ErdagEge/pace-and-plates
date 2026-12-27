@@ -512,7 +512,6 @@ export type Database = {
           id: string;
           op_id: string;
           operation: NonNullable<Json>;
-          resolved_at: string | null;
           server_rows: NonNullable<Json>;
           user_id: string;
         };
@@ -522,7 +521,6 @@ export type Database = {
           id?: string;
           op_id: string;
           operation: NonNullable<Json>;
-          resolved_at?: string | null;
           server_rows: NonNullable<Json>;
           user_id: string;
         };
@@ -531,7 +529,6 @@ export type Database = {
           id?: string;
           op_id?: string;
           operation?: NonNullable<Json>;
-          resolved_at?: string | null;
           server_rows?: NonNullable<Json>;
           user_id?: string;
         };

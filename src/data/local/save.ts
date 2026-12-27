@@ -29,7 +29,7 @@ export const update = <T extends SyncedTable>(
 ): Change => ({ isNew: false, table, id, values });
 
 export async function save(db: LocalDatabase, kind: string, changes: Change[]): Promise<void> {
-  await db.transaction("rw", [...db.synced, db.outbox], async () => {
+  await db.transaction("rw", db.savedTogether, async () => {
     const now = new Date().toISOString();
     const queued: RowChange[] = [];
 
@@ -50,6 +50,7 @@ export async function save(db: LocalDatabase, kind: string, changes: Change[]): 
         if (!row) throw new Error(`There is no ${id} in ${table}`);
         await db.table(table).put({ ...row, ...values, updated_at: now });
         queued.push({ table, id, base_rev: row.rev, values });
+        await db.own_versions.delete(id); // Whoever edits a row again has chosen.
       }
     }
 

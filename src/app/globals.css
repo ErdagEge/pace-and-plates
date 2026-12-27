@@ -58,10 +58,21 @@
     var(--font-manrope), var(--font-manrope-ext), ui-sans-serif, system-ui, sans-serif;
 }
 
+@theme {
+  /* For a line that is usually gone again in a moment. Until it shows, it takes up no space. */
+  --animate-late: late 1ms 1.5s backwards;
+  @keyframes late {
+    from {
+      visibility: hidden;
+      margin-bottom: -2.75rem;
+    }
+  }
+}
+
 @layer base {
   html {
     /* Keeps whatever is scrolled to clear of the sticky header and the navigation. */
-    scroll-padding-block: calc(5rem + env(safe-area-inset-top)) 7rem;
+    scroll-padding-block: calc(5rem + env(safe-area-inset-top)) 10rem;
     -webkit-text-size-adjust: 100%;
   }
 

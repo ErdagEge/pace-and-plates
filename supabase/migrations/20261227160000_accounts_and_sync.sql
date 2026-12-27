@@ -43,8 +43,8 @@ create policy "Owners read their operations" on private.sync_operations
 create policy "Owners record their operations" on private.sync_operations
   for insert to authenticated with check (user_id = (select auth.uid()));
 
--- What a device tried to save after another device had already changed the same rows.
--- Both versions are kept until the person chooses.
+-- What a device tried to save after another device had already changed the same rows. The device
+-- keeps its version and lets the person choose. This is a second copy in case the device is lost.
 create table public.sync_conflicts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -52,7 +52,6 @@ create table public.sync_conflicts (
   operation jsonb not null,
   server_rows jsonb not null,
   created_at timestamptz not null default now(),
-  resolved_at timestamptz,
   unique (user_id, op_id)
 );
 alter table public.sync_conflicts enable row level security;

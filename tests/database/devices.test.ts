@@ -2,10 +2,12 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { signedOutClient, type Account } from "../../fixtures/local-supabase";
 import { programOperation, UPPER_LOWER } from "../../fixtures/programs";
+import { chooseVersion, openChoices } from "@/data/local/choices";
 import { LocalDatabase } from "@/data/local/database";
 import { listPrograms } from "@/data/local/programs";
 import {
   activeWorkouts,
+  discardWorkout,
   finishedWorkouts,
   finishWorkout,
   loadWorkout,
@@ -146,14 +148,19 @@ describe("a phone and a laptop", () => {
     }
   });
 
-  it("keeps both results when both log the same set", async () => {
+  /** Both have the same workout, and from here on neither hears from the other until it syncs. */
+  async function sharedWorkout() {
     const phone = newDevice();
     const laptop = newDevice();
     await phone.sync();
     const id = await startWorkout(phone.db, (await plannedWorkout(phone.db)).id, zone);
     await phone.sync();
     await laptop.sync();
+    return { phone, laptop, id };
+  }
 
+  it("keeps both results when both log the same set, and shares the chosen one", async () => {
+    const { phone, laptop, id } = await sharedWorkout();
     const [set] = await setsOf(phone.db, id);
     await logSet(phone.db, set!.id, { load_kg: 24, reps: 11 });
     await logSet(laptop.db, set!.id, { load_kg: 26, reps: 9 });
@@ -166,11 +173,36 @@ describe("a phone and a laptop", () => {
       expect((await setsOf(db, id))[0]).toMatchObject({ load_kg: 24, reps: 11 });
       expect((await finishedWorkouts(db, 5)).workouts).toMatchObject([{ id, done: 1 }]);
     }
-    expect(await laptop.db.outbox.toArray()).toMatchObject([
-      { status: "conflict", changes: [{ values: { load_kg: 26, reps: 9 } }] },
-    ]);
-    const { data: conflicts } = await person.client.from("sync_conflicts").select("*");
-    expect(conflicts).toHaveLength(1);
+    expect(await openChoices(phone.db)).toEqual([]);
+    const [choice] = await openChoices(laptop.db);
+    expect(choice!.ownSets.get(set!.id)).toMatchObject({ load_kg: 26, reps: 9 });
+    const { data: secondCopy } = await person.client.from("sync_conflicts").select("*");
+    expect(secondCopy).toHaveLength(1);
+
+    await chooseVersion(laptop.db, set!.id, "own");
+    await laptop.sync();
+    await phone.sync();
+    for (const { db } of [phone, laptop]) {
+      expect((await setsOf(db, id))[0]).toMatchObject({ load_kg: 26, reps: 9 });
+      expect(await db.countUnsent()).toBe(0);
+    }
+  });
+
+  it("lets a workout that was finished on one replace the discarded one", async () => {
+    const { phone, laptop, id } = await sharedWorkout();
+    await discardWorkout(laptop.db, id);
+    await laptop.sync();
+    await finishWorkout(phone.db, id);
+    await phone.sync();
+    expect((await finishedWorkouts(phone.db, 5)).workouts).toEqual([]);
+
+    await chooseVersion(phone.db, id, "own");
+    await phone.sync();
+    await laptop.sync();
+    for (const { db } of [phone, laptop]) {
+      expect((await finishedWorkouts(db, 5)).workouts).toMatchObject([{ id }]);
+      expect(await db.countUnsent()).toBe(0);
+    }
   });
 
   it("keeps both workouts when each starts one offline", async () => {

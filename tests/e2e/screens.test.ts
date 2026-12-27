@@ -174,9 +174,34 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
   await expectUsable(page, "finish question");
   await page.getByRole("button", { name: "Keep going" }).click();
 
+  // Another device corrects the set while this one has no connection and does the same.
+  await expect(page.getByText("Synced")).toBeVisible();
+  const server = await loseServer(page, "rest");
+  await set("Set 1").reps.fill("12");
+  await set("Set 1").reps.press("Enter");
   await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByText("1 change only on this device")).toBeVisible();
+  await expectUsable(page, "Today without a connection");
+  const { error } = await account.client
+    .from("session_sets")
+    .update({ reps: 10 })
+    .eq("status", "completed");
+  expect(error).toBeNull();
+  await server.restore();
+  await page.reload();
+  await expect(page.getByText("Choose between two versions")).toBeVisible();
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
-  await expectUsable(page, "Today with an active workout");
+  await expectUsable(page, "Today with an active workout and two versions");
+  await page.getByRole("link", { name: "Resume" }).click();
+  await expect(set("Set 1").reps).toHaveValue("10");
+  await expectUsable(page, "workout with two versions");
+  await page.getByRole("link", { name: "Two versions" }).click();
+  await page.getByRole("radio", { name: "Other device 10 reps" }).check();
+  await expectUsable(page, "two versions");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(set("Set 1").reps).toHaveValue("10");
+
+  await page.getByRole("link", { name: "Back to Today" }).click();
   await page.getByRole("link", { name: "Training" }).click();
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
   await expectUsable(page, "Training");
@@ -184,7 +209,7 @@ async function checkEveryScreen(page: Page, account: Account, workout: string, e
   await page.getByRole("link", { name: "Resume" }).click();
   await page.getByRole("button", { name: "Finish workout" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
-  await expect(page.getByText("11 reps")).toBeVisible();
+  await expect(page.getByText("10 reps")).toBeVisible();
   await expectUsable(page, "finished workout");
 
   await page.getByRole("link", { name: "Profile" }).click();

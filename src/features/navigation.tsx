@@ -4,6 +4,7 @@ import { CalendarDays, Dumbbell } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSignedIn } from "@/features/account/signed-in";
+import { SyncNotice } from "@/features/sync/sync-status";
 import { cn } from "@/ui/cn";
 
 const TABS = [
@@ -19,9 +20,10 @@ export function Navigation() {
       <p className="font-heading text-lg font-extrabold tracking-tight md:px-4">Pace & Plates</p>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:static md:mt-10 md:flex-1 md:border-0 md:pb-0"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:static md:mt-10 md:flex md:flex-1 md:flex-col-reverse md:justify-end md:border-0 md:pb-0"
       >
-        <ul className="mx-auto flex max-w-md md:grid md:gap-1">
+        <SyncNotice />
+        <ul className="mx-auto flex max-w-md md:mx-0 md:grid md:gap-1">
           {TABS.map(({ href, label, icon: Icon }) => {
             const here = href === "/" ? path === "/" : path.startsWith(href);
             return (

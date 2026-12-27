@@ -148,7 +148,7 @@ describe("uploading", () => {
     expect((await savedSets(person))[0]!.reps).toBe(12);
     const { data: kept } = await person.client.from("sync_conflicts").select("*");
     expect(kept).toHaveLength(1);
-    expect(kept![0]).toMatchObject({ op_id: laptop.op_id, operation: laptop, resolved_at: null });
+    expect(kept![0]).toMatchObject({ op_id: laptop.op_id, operation: laptop });
 
     // Repeating the upload gives the same answer and does not add another conflict.
     expect(await push(person, [laptop])).toEqual([clash]);

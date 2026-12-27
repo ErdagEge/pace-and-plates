@@ -23,11 +23,11 @@ export function SignOutButton({ db, engine, look = "outline", className }: SignO
 
   async function leave() {
     setBusy(true);
-    if ((await db.outbox.count()) > 0) {
+    if ((await db.countUnsent()) > 0) {
       const patience = new Promise((resolve) => setTimeout(resolve, UPLOAD_PATIENCE));
       await Promise.race([engine.syncNow(), patience]);
     }
-    const left = await db.outbox.count();
+    const left = await db.countUnsent();
     if (left === 0) return signOut();
     setUnsent(left);
     setBusy(false);
@@ -42,7 +42,7 @@ export function SignOutButton({ db, engine, look = "outline", className }: SignO
         open={unsent > 0}
         onOpenChange={(open) => !open && setUnsent(0)}
         title={unsent === 1 ? "1 change is not uploaded" : `${unsent} changes are not uploaded`}
-        description="They stay hidden on this device and upload the next time you sign in here with the same account."
+        description="They stay hidden on this device until you sign in here again with the same account."
         confirm="Sign out anyway"
         cancel="Stay signed in"
         destructive

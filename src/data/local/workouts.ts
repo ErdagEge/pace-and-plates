@@ -21,7 +21,7 @@ export type SessionDetail = Session & { exercises: SessionExercise[] };
 export type SessionSummary = Session & { done: number; total: number };
 
 const change = <T>(db: LocalDatabase, work: () => Promise<T>) =>
-  db.transaction("rw", [...db.synced, db.outbox, db.drafts], work);
+  db.transaction("rw", [...db.savedTogether, db.drafts], work);
 
 const inOrder = <T extends { deleted_at: string | null; position: number }>(rows: T[]) =>
   rows.filter((row) => row.deleted_at === null).sort((a, b) => a.position - b.position);

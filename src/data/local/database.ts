@@ -1,5 +1,5 @@
 import Dexie, { type DexieOptions, type Table } from "dexie";
-import { SYNCED_TABLES, type RowChange, type ServerRow } from "@/data/sync/protocol";
+import { SYNCED_TABLES, type RowChange, type SyncedTable } from "@/data/sync/protocol";
 import type { Rows } from "./rows";
 
 /**
@@ -13,15 +13,18 @@ export type QueuedOperation = {
   kind: string;
   changes: RowChange[];
   /**
-   * pending   not uploaded yet
-   * conflict  another device changed the same row first; `server_rows` holds that version
-   * failed    refused by the server for the reason in `error`
+   * pending  not uploaded yet
+   * failed   refused by the server for the reason in `error`
    */
-  status: "pending" | "conflict" | "failed";
-  server_rows?: ServerRow[];
+  status: "pending" | "failed";
   error?: { code: string; message: string };
   queued_at: string;
 };
+
+/** A row as this device had it, after another device changed it first. See `choices.ts`. */
+export type OwnVersion = {
+  [T in SyncedTable]: { id: string; table: T; row: Rows[T] };
+}[SyncedTable];
 
 export type SyncMark = {
   key: "sync";
@@ -47,6 +50,7 @@ export class LocalDatabase extends Dexie {
   declare session_sets: Table<Rows["session_sets"], string>;
 
   declare outbox: Table<QueuedOperation, number, Omit<QueuedOperation, "seq">>;
+  declare own_versions: Table<OwnVersion, string>;
   declare meta: Table<SyncMark, SyncMark["key"]>;
   declare drafts: Table<SetDraft, string>;
 
@@ -66,6 +70,7 @@ export class LocalDatabase extends Dexie {
       session_exercises: "id, session_id",
       session_sets: "id, session_id",
       outbox: "++seq, &op_id, status",
+      own_versions: "id",
       meta: "key",
       drafts: "set_id",
     });
@@ -74,6 +79,16 @@ export class LocalDatabase extends Dexie {
   /** Every table that is shared with the server. */
   get synced() {
     return SYNCED_TABLES.map((name) => this.table(name));
+  }
+
+  /** What changes together whenever something is saved or synced. */
+  get savedTogether() {
+    return [...this.synced, this.outbox, this.own_versions];
+  }
+
+  /** How much would be lost with this copy, because it is nowhere else. */
+  async countUnsent(): Promise<number> {
+    return (await this.outbox.count()) + (await this.own_versions.count());
   }
 }
 
@@ -101,7 +116,7 @@ export async function removeCopiesOfOthers(signedIn: () => string | undefined): 
     accountIds.map(async (accountId) => {
       if (accountId === signedIn()) return;
       const db = openDatabase(accountId);
-      const unsent = await db.outbox.count();
+      const unsent = await db.countUnsent();
       // This can take long when a sleeping tab holds it up. The owner may be back by now.
       if (accountId === signedIn()) return;
       open.delete(accountId);

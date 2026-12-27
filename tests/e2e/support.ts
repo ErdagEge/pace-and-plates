@@ -15,7 +15,29 @@ type Fixtures = {
   newAccount: (name: string, displayName?: string) => Promise<Account>;
   /** Someone with the Upper / Lower program and nothing logged yet. */
   athlete: Account;
+  /** A second device, next to the usual `page`. */
+  laptop: Page;
 };
+
+/**
+ * Anything the browser complains about fails the test, even when the screen looks right.
+ * Only failed requests are left out. What the app makes of them is on the screen.
+ */
+async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
+  const complaints: string[] = [];
+  const note = (text: string) => {
+    const failed = text.startsWith("Failed to load resource:");
+    // WebKit's words for a request that was cut off by leaving or refreshing the page.
+    const cutOff = text.endsWith("due to access control checks.");
+    if (!failed && !cutOff) complaints.push(text);
+  };
+  page.on("pageerror", (error) => note(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") note(message.text());
+  });
+  await provide(page);
+  expect(complaints).toEqual([]);
+}
 
 export const test = base.extend<Fixtures>({
   newAccount: async ({}, provide) => {
@@ -32,22 +54,11 @@ export const test = base.extend<Fixtures>({
     await saveProgram(athlete, UPPER_LOWER);
     await provide(athlete);
   },
-  // Anything the browser complains about fails the test, even when the screen looks right.
-  // Only failed requests are left out. What the app makes of them is on the screen.
-  page: async ({ page }, provide) => {
-    const complaints: string[] = [];
-    const note = (text: string) => {
-      const failed = text.startsWith("Failed to load resource:");
-      // WebKit's words for a request that was cut off by leaving or refreshing the page.
-      const cutOff = text.endsWith("due to access control checks.");
-      if (!failed && !cutOff) complaints.push(text);
-    };
-    page.on("pageerror", (error) => note(error.message));
-    page.on("console", (message) => {
-      if (message.type() === "error") note(message.text());
-    });
-    await provide(page);
-    expect(complaints).toEqual([]);
+  page: ({ page }, provide) => withoutComplaints(page, provide),
+  laptop: async ({ browser }, provide) => {
+    const context = await browser.newContext();
+    await withoutComplaints(await context.newPage(), provide);
+    await context.close();
   },
 });
 
@@ -152,6 +163,7 @@ export async function expectUsable(page: Page, screen: string) {
 
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("a, button, input:not([type=hidden])")]
+      .map((element) => element.closest("label") ?? element) // Tapping a label works as well.
       .map((element) => ({ box: element.getBoundingClientRect(), text: element.textContent }))
       .filter(({ box }) => box.width > 0 && box.height < 44)
       .map(({ box, text }) => `${text} (${Math.round(box.height)} px)`),

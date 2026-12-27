@@ -16,7 +16,7 @@ import {
 import { loadUnitLabel } from "@/domain/loads";
 import { countSets, describePlan, describeRest } from "@/domain/session";
 import { useSignedIn } from "@/features/account/signed-in";
-import { SyncStatus } from "@/features/account/sync-status";
+import { SyncStatus } from "@/features/sync/sync-status";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { MessagePage } from "@/ui/message";

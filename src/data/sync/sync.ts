@@ -1,3 +1,4 @@
+import { forgetEqualVersions, setAside } from "@/data/local/choices";
 import type { LocalDatabase } from "@/data/local/database";
 import type { Operation, Outcome, PulledPage, RowChange, ServerRow, SyncedTable } from "./protocol";
 
@@ -43,7 +44,7 @@ async function upload(db: LocalDatabase, remote: Remote, signal: AbortSignal) {
 const keyOf = (table: SyncedTable, id: string) => `${table}/${id}`;
 
 async function recordOutcomes(db: LocalDatabase, outcomes: Outcome[]) {
-  await db.transaction("rw", [...db.synced, db.outbox], async () => {
+  await db.transaction("rw", db.savedTogether, async () => {
     const saved = new Map<string, { seq: number; rev: number }>();
 
     for (const outcome of outcomes) {
@@ -59,10 +60,10 @@ async function recordOutcomes(db: LocalDatabase, outcomes: Outcome[]) {
         }
       } else if (outcome.status === "conflict") {
         // Another device was first. Show its version, and keep this one until someone chooses.
-        const { server_rows } = outcome;
-        await db.outbox.update(seq, { status: "conflict", server_rows });
-        await storeServerRows(db, server_rows);
+        await db.outbox.delete(seq);
+        await setAside(db, operation.changes);
         await removeUnsavedRows(db, operation.changes);
+        await storeServerRows(db, outcome.server_rows);
       } else {
         const { code, message } = outcome;
         await db.outbox.update(seq, { status: "failed", error: { code, message } });
@@ -84,7 +85,7 @@ async function recordOutcomes(db: LocalDatabase, outcomes: Outcome[]) {
   });
 }
 
-/** Rows that a set-aside operation wanted to add do not exist on the server. */
+/** Rows that a conflicting operation wanted to add do not exist on the server. */
 async function removeUnsavedRows(db: LocalDatabase, changes: RowChange[]) {
   const edited = await rowsWithUnsentEdits(db);
   for (const { table, id, base_rev } of changes) {
@@ -109,7 +110,7 @@ async function download(db: LocalDatabase, remote: Remote, signal: AbortSignal) 
   signal.throwIfAborted();
 
   // Written together, so that no screen ever shows half a workout.
-  await db.transaction("rw", [...db.synced, db.outbox, db.meta], async () => {
+  await db.transaction("rw", [...db.savedTogether, db.meta], async () => {
     await storeServerRows(db, rows);
     if (library) {
       await db.exercises.filter(({ user_id }) => user_id === null).delete();
@@ -133,10 +134,11 @@ async function storeServerRows(db: LocalDatabase, rows: ServerRow[]) {
     if (local && local.rev > row.rev) continue; // An older answer that arrived late.
     await db.table(table).put(toLocalRow(row));
   }
+  await forgetEqualVersions(db);
 }
 
 async function rowsWithUnsentEdits(db: LocalDatabase): Promise<Set<string>> {
-  const unsent = await db.outbox.where("status").anyOf("pending", "failed").toArray();
+  const unsent = await db.outbox.toArray();
   return new Set(unsent.flatMap(({ changes }) => changes.map(({ table, id }) => keyOf(table, id))));
 }
 

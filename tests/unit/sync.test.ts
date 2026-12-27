@@ -98,9 +98,10 @@ describe("uploading", () => {
     await syncOnce(db, agreeableRemote({ push }), signal);
 
     expect(await db.programs.get("a")).toMatchObject({ name: "From the laptop", rev: 9 });
-    expect(await queue()).toMatchObject([
-      { status: "conflict", changes: [{ values: { name: "From this phone" }, base_rev: 5 }] },
+    expect(await db.own_versions.toArray()).toMatchObject([
+      { table: "programs", row: { id: "a", name: "From this phone" } },
     ]);
+    expect(await queue()).toEqual([]);
 
     // The next edit starts from the version on screen and uploads normally.
     await rename("a", "Agreed");
@@ -127,6 +128,7 @@ describe("uploading", () => {
     ];
     await syncOnce(db, agreeableRemote({ push }), signal);
     expect((await db.programs.toArray()).map(({ name }) => name)).toEqual(["From the laptop"]);
+    expect((await db.own_versions.toArray()).map(({ id }) => id)).toEqual(["a", "b"]);
   });
 
   it("sets a refused operation aside with the reason and uploads the rest", async () => {

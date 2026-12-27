@@ -1,11 +1,11 @@
 "use client";
 
 import { HomeScreenSteps } from "@/features/shell/home-screen-steps";
+import { SyncDetails } from "@/features/sync/sync-status";
 import { PageTitle } from "@/ui/page-title";
 import { RenewSignIn } from "./renew-sign-in";
 import { SignOutButton } from "./sign-out-button";
 import { useSignedIn, useSyncPhase } from "./signed-in";
-import { SyncStatus } from "./sync-status";
 
 export function Profile() {
   const { account, db, engine, profile } = useSignedIn();
@@ -18,7 +18,7 @@ export function Profile() {
       <section className="mt-10 border-t border-border pt-6">
         <h2 className="text-xl">Your data</h2>
         <div className="mt-2">
-          <SyncStatus detailed />
+          <SyncDetails />
         </div>
         {phase === "sign_in_needed" && <RenewSignIn />}
       </section>
