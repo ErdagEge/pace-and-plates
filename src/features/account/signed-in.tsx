@@ -59,23 +59,42 @@ export function SignedInOnly({ children }: { children: ReactNode }) {
 
 type AccountDataProps = { account: Account; children: ReactNode };
 
-/** Opens the database first. Queries say nothing when the browser refuses to open it. */
+const OPENING_PATIENCE = 3_000;
+
+/** Opens the database first. Queries say nothing when the browser does not open it. */
 function AccountData(props: AccountDataProps) {
   const [attempt, setAttempt] = useState(1);
-  const [result, setResult] = useState<{ attempt: number; opened: boolean }>();
+  const [result, setResult] = useState<{
+    attempt: number;
+    state: "opened" | "refused" | "held up";
+  }>();
 
   useEffect(() => {
+    const heldUp = setTimeout(() => setResult({ attempt, state: "held up" }), OPENING_PATIENCE);
     openDatabase(props.account.id)
       .open()
       .then(
-        () => setResult({ attempt, opened: true }),
-        () => setResult({ attempt, opened: false }),
-      );
+        () => setResult({ attempt, state: "opened" }),
+        () => setResult({ attempt, state: "refused" }),
+      )
+      .finally(() => clearTimeout(heldUp));
+    return () => clearTimeout(heldUp);
   }, [props.account.id, attempt]);
 
   if (result?.attempt !== attempt) return null;
-  if (!result.opened) return <StorageBlocked onRetry={() => setAttempt(attempt + 1)} />;
-  return <OpenAccount {...props} />;
+  switch (result.state) {
+    case "opened":
+      return <OpenAccount {...props} />;
+    case "refused":
+      return <StorageBlocked onRetry={() => setAttempt(attempt + 1)} />;
+    case "held up":
+      return (
+        <MessagePage title="Close the other tabs">
+          Opening your training takes longer than usual. Most likely Pace & Plates is also open in a
+          tab that is asleep. This page continues by itself once that tab is closed.
+        </MessagePage>
+      );
+  }
 }
 
 function OpenAccount({ account, children }: AccountDataProps) {

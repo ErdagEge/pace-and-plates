@@ -93,20 +93,20 @@ export function openDatabase(accountId: string): LocalDatabase {
  * Removes what other accounts left on this device, once it is completely uploaded. Copies with
  * changes the server does not have yet stay until their owner signs in again.
  */
-export async function removeCopiesOfOthers(current: string | null): Promise<void> {
+export async function removeCopiesOfOthers(signedIn: () => string | undefined): Promise<void> {
   const accountIds = (await Dexie.getDatabaseNames())
     .filter((name) => name.startsWith(PREFIX))
-    .map((name) => name.slice(PREFIX.length))
-    .filter((accountId) => accountId !== current);
+    .map((name) => name.slice(PREFIX.length));
   await Promise.all(
     accountIds.map(async (accountId) => {
+      if (accountId === signedIn()) return;
       const db = openDatabase(accountId);
-      if ((await db.outbox.count()) > 0) {
-        db.close();
-      } else {
-        await db.delete();
-      }
+      const unsent = await db.outbox.count();
+      // This can take long when a sleeping tab holds it up. The owner may be back by now.
+      if (accountId === signedIn()) return;
       open.delete(accountId);
+      if (unsent > 0) db.close();
+      else await db.delete();
     }),
   );
 }

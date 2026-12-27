@@ -1,4 +1,13 @@
-import { expect, loseServer, savedOnServer, setRow, signIn, signOut, test } from "./support";
+import {
+  expect,
+  loseServer,
+  savedOnServer,
+  setRow,
+  signIn,
+  signOut,
+  submitSignIn,
+  test,
+} from "./support";
 
 test("problems with signing in are explained", async ({ page, athlete }) => {
   await page.goto("/sign-in");
@@ -59,6 +68,37 @@ test("signing out in one tab closes the account in the others", async ({ page, a
   await expect(second.getByText("Synced")).toBeVisible();
   // The first tab was waiting on the sign-in page and follows.
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
+});
+
+test("a tab that is asleep does not keep anyone from signing in", async ({
+  page,
+  context,
+  athlete,
+  newAccount,
+}) => {
+  await signIn(page, athlete);
+  const asleep = await context.newPage();
+  await asleep.goto("/no-such-page");
+  // A connection that ignores every request to close, like that of a tab that is not running.
+  await asleep.evaluate(
+    (name) =>
+      new Promise((resolve) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(Object.assign(window, { held: request.result }) && true);
+      }),
+    `pace-${athlete.id}`,
+  );
+
+  await signOut(page);
+  await expect(page).toHaveURL("/sign-in");
+  await signIn(page, await newAccount("stranger"));
+  await expect(page.getByRole("heading", { name: "No workouts yet" })).toBeVisible();
+
+  await signOut(page);
+  await submitSignIn(page, athlete);
+  await expect(page.getByRole("heading", { name: "Close the other tabs" })).toBeVisible();
+  await asleep.close();
+  await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
 
 test("an expired sign-in keeps the workout open and can be renewed in place", async ({

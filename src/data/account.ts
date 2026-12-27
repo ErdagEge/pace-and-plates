@@ -50,7 +50,6 @@ export function useAccount(): Account | null | undefined {
 
 /** Resolves to a message for the person, or to null when it worked. */
 export async function signIn(email: string, password: string): Promise<string | null> {
-  await cleaning;
   const { data, error } = await getSupabase().auth.signInWithPassword({ email, password });
   if (!error) {
     write({ id: data.user.id, email: data.user.email ?? email });
@@ -76,11 +75,9 @@ export async function signOut(): Promise<void> {
   await getSupabase().auth.signOut({ scope: "local" });
 }
 
-let cleaning: Promise<void> | undefined;
-
 /** Removes what everyone except the signed-in account left here. Unsent changes are kept. */
 export function cleanUp() {
-  cleaning = removeCopiesOfOthers(read()?.id ?? null).catch(() => {
+  removeCopiesOfOthers(() => read()?.id).catch(() => {
     // Storage is busy or blocked. The next sign-in or sign-out tries again.
   });
 }
