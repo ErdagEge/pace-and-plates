@@ -150,7 +150,7 @@ A phone keeps using the version it has stored until the app is opened again, and
 3. **Apply it online** before the pull request is merged. The Supabase connector gives a migration a version number of its own. Change it in `supabase_migrations.schema_migrations` to the one in the file name.
 4. **Compare.** `npx supabase db query --file supabase/compare.sql` shows the local structure and access rules as one fingerprint per kind. The same query has to give the same lines online.
 5. **Merge.** Vercel builds the new version and switches when it is complete.
-6. **Check the live app.** Create two temporary accounts with `tests/live/accounts.sql`, run `npm run test:live`, and delete them again, also before another try. The run needs the address of the app in `LIVE_URL`, the password from the first step in `LIVE_PASSWORD`, and the two settings of the online version.
+6. **Check the live app.** Create two temporary accounts with `tests/live/accounts.sql`, run `npm run test:live`, and delete them again, also before another try. The run needs the address of the app in `LIVE_URL`, the password from the first step in `LIVE_PASSWORD`, and the two settings of the online version. The Vercel connector shows the address and the settings. They are not written down here, because the repository is public.
 
 If the order is mixed up, nothing is lost: the server refuses what it does not know, and the device keeps it and sends it again. In the other direction, an old version cannot download rows of a table it does not know. It keeps uploading, and downloads everything after its update.
 

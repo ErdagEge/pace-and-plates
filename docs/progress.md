@@ -1,15 +1,8 @@
 # Progress
 
-**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished. The app is being put online, so that Ege can try it on the iPhone.
+**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished. The app has been online since 28 December 2026.
 
-**Next task:** Put it online. Ege said yes on 28 December 2026, and both free accounts are connected to Claude. The database is online in Frankfurt, with the same structure and access rules as the tested one. What is left, in this order:
-
-1. Ege connects GitHub to the Vercel account, and gives the Vercel team a neutral name, because the public repository shows it with every release. Ege also switches sign-ups off in the Supabase dashboard, creates their own login there, and merges the pull request with the security headers. The connectors have no tool for the first four.
-2. The agent creates the website with the two settings, for production only, and lets Vercel build `main`. The steps are in [Releases](architecture.md#releases).
-3. The agent checks from outside that sign-ups are off, runs the live check with two temporary accounts and deletes them.
-4. Ege opens the app on the iPhone and adds it to the Home Screen.
-
-Afterwards continue with [step 3](plan.md#step-3-your-programs).
+**Next task:** Ege opens the app on the iPhone, adds it to the Home Screen and says whether it opens there, also without a connection. Then comes [step 3](plan.md#step-3-your-programs), because Ege's account has nothing in it until programs can be built in the app.
 
 ## What works today
 
@@ -17,7 +10,7 @@ Signing in and out, Today, starting a planned workout, logging, undoing and corr
 
 All of this works without a connection, too. The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. When two devices changed the same set or workout, both versions are shown and one is chosen. The app can be added to the Home Screen, and a new version starts only between workouts.
 
-The app only runs on a developer's computer so far. Its database is online, but the app is not, so it has not been on a phone.
+The app is online. Only Ege has an account there, and sign-ups are off. It has not been on a real phone yet.
 
 ## Phase 1 tasks
 
@@ -35,6 +28,17 @@ The app only runs on a developer's computer so far. Its database is online, but 
 
 GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
 
+**Online, 28 December 2026.** On the real app and the real database, with two temporary accounts that were deleted afterwards.
+
+| Check | Result |
+| --- | --- |
+| The live check: sign-ups are off, the security headers arrive, a workout gets through a lost connection, and only its owner can see it | Passed, 4 of 4 |
+| By hand: a visitor can read none of the 10 tables. Another person cannot see, download or change anything, or add to it | Passed |
+| By hand: the app opens without signing in to Vercel, search engines are told to stay out, and signing out leaves nothing on the device | Passed |
+| By hand: deleting the temporary accounts removed everything they had saved | Passed |
+
+**Not run:** an update from one online version to the next, because there has only been one. The same goes for everything on a real iPhone, listed under step 2.
+
 **Preparing to go online, 28 December 2026.**
 
 | Check | Result |
@@ -49,8 +53,6 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: development version, type check without settings, a build without a database stops | Passed |
 | By hand: the online database after the four migrations. All nine lines of the comparison are the same as in the tested one, and Supabase's own check gives no warnings | Passed |
 | By hand, in the online database: two temporary people cannot see, change or add to each other's records, and a visitor sees nothing. The test was undone at the end | Passed |
-
-**Not run:** anything on the real Vercel, and the app together with the online database.
 
 **Step 2, 27 December 2026.**
 
