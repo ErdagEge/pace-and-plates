@@ -39,7 +39,7 @@ It opens on the same address as the development version, so run one at a time. T
 | `npm run test:db`   | Privacy between accounts, uploads and conflicts                     | `npm run db:start`                                             |
 | `npm run test:e2e`  | The app in a browser at three screen sizes, also without its server | `npm run db:start`, and once `npx playwright install chromium` |
 
-GitHub runs all of them on every push, and the browser tests also in WebKit, the engine behind Safari. The tests create their own accounts and delete them again.
+GitHub runs all of them on every push, and the browser tests also in WebKit, the engine behind Safari. The tests create their own accounts and delete them again. `npm run test:live` is only for the app online, see [Releases](docs/architecture.md#releases).
 
 `test:e2e` makes a new production build without the demo accounts. Run `npm run build` again before you use `npm run start`.
 
@@ -49,6 +49,7 @@ GitHub runs all of them on every push, and the browser tests also in WebKit, the
 2. Apply it with `npm run db:reset`. This empties the local database, runs every migration and creates the demo accounts again. Sign out of the app and in again afterwards.
 3. Update the types with `npm run db:types`.
 4. Run `npm run test:db`.
+5. Before it goes online, follow [Releases](docs/architecture.md#releases).
 
 [docs/architecture.md](docs/architecture.md#adding-a-table) lists what a table with personal data needs. `npm run db:demo` on its own puts the demo accounts back to how they started.
 
@@ -66,7 +67,11 @@ Edit `src/app/icon.svg` and build again. The icons for browsers, for Android and
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public key of the app. Access rules in the database decide what each person can see |
 | `SHOW_DEMO_ACCOUNTS`                   | `true` shows the demo accounts on the sign-in page. Leave it out online             |
 
-They are read when the app is built, so build again after a change.
+They are read when the app is built, so build again after a change. A build without the first two stops.
+
+## How it goes online
+
+Vercel builds `main` and serves it, so merging a pull request puts it online. Other branches are never built there. A change to the database goes online before the app that needs it. [Releases](docs/architecture.md#releases) has the order and the reasons.
 
 ## Documents
 

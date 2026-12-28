@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/data/remote/database.types.ts";
 
-/** Demo accounts and automated tests only ever use the database on this machine. */
+/** Demo accounts and all tests but `tests/live` only ever use the database on this machine. */
 
 export type LocalSupabase = {
   url: string;

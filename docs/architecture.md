@@ -44,7 +44,7 @@ src/data/remote/       Supabase client and generated types
 src/ui/                shared components
 fixtures/, scripts/    invented people and programs, and the script that creates them
 supabase/              local settings and migrations
-tests/                 unit, database, e2e
+tests/                 unit, database, e2e, live
 ```
 
 The built-in exercise library ships in a migration because real accounts need it. Demo people are created by `npm run db:demo`. It signs in as them, uploads through `push_operations` like the app does, and refuses any database that is not on this machine.
@@ -123,7 +123,7 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 
 **Why our own.** Serwist worked in the trial, but it brings a second build tool along, and without a connection every tap on a link ended in a full page load.
 
-**Versions never mix.** A version is used only when all of it has arrived, and each of its pages must contain the build ID.
+**Versions never mix.** A version is used only when all of it has arrived, and each of its pages must name it. The version is the time the build started, set in `next.config.ts`. The build ID of Next.js does not work for this: with a deployment ID, which Vercel can set, it is the same for every build.
 
 **Loading ahead.** Next.js likes to fetch the pages behind visible links. The worker answers those requests with nothing, because Next.js asks again on a tap. The pages are here anyway, and on a weak network the requests would only be in the way.
 
@@ -137,7 +137,22 @@ Every user table also has `id`, `user_id`, `rev`, `created_at`, `updated_at` and
 
 **Development** stores nothing. Its `/sw.js` removes a production version that the browser still has from the same address.
 
-**Before going online:** stored pages keep the response headers they were downloaded with, so test the security headers with the worker, and check how Vercel caches `/sw.js`.
+**Security headers.** `next.config.ts` sets them for every address. The browser loads nothing from elsewhere, talks only to this app and its database, and shows the app in no other website. A new service that the app talks to has to be added there. Browsers may not send forms by themselves, because one that sends the sign-in form before the app has started would put the password into the address. Inline scripts are allowed, because the pages are written during the build and carry their content in them. Stored pages keep the headers they arrived with, so a change comes with the next version. Development has no such headers, because React and reloading need more than they allow.
+
+## Releases
+
+Vercel builds `main` and serves it. `vercel.json` switches off every other branch, so nothing unfinished reaches real data. The two required [settings](../README.md#settings) exist for production only, and a build without them stops.
+
+A phone keeps using the version it has stored until the app is opened again, and uploads what was done in the meantime. So the online database always serves an older version of the app as well, and it changes first:
+
+1. **Write migrations that the version online can live with.** Add tables, columns that may be empty or have a default, and functions. What is renamed, removed or made stricter goes in a later release, when no phone needs it any more. A migration that ran online is never edited.
+2. **Test the upgrade** from the release that is online, with data in it, besides the empty database.
+3. **Apply it online** before the pull request is merged. The Supabase connector gives a migration a version number of its own. Change it in `supabase_migrations.schema_migrations` to the one in the file name.
+4. **Compare.** `npx supabase db query --file supabase/compare.sql` shows the local structure and access rules as one fingerprint per kind. The same query has to give the same lines online.
+5. **Merge.** Vercel builds the new version and switches when it is complete.
+6. **Check the live app.** Create two temporary accounts with `tests/live/accounts.sql`, run `npm run test:live`, and delete them again, also before another try. The run needs the address of the app in `LIVE_URL`, the password from the first step in `LIVE_PASSWORD`, and the two settings of the online version.
+
+If the order is mixed up, nothing is lost: the server refuses what it does not know, and the device keeps it and sends it again. In the other direction, an old version cannot download rows of a table it does not know. It keeps uploading, and downloads everything after its update.
 
 ## Versions
 
@@ -174,11 +189,10 @@ Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may
 | --- | --- |
 | Unit (`tests/unit`) | Everything in `src/domain`, including Brussels midnight and both clock changes. Device storage, sync and the choice between two versions against a pretend server |
 | Database (`tests/database`) | Two people against every table and child table, repeated and parallel uploads, conflicts, and the app's own sync code with several devices |
-| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs, two devices, the app without its server and updates. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test, except a request that failed or was cut off |
+| Browser (`tests/e2e`, production build) | The first milestone, a second person on the same device, logging, sign-in problems, several tabs, two devices, the app without its server, updates and the security headers. At 360 px, 390 px and desktop, and in WebKit on GitHub. Any browser error fails the test, except a request that failed or was cut off |
 | Every screen (`tests/e2e/screens.test.ts`) | Accessibility rules (axe), sideways scrolling and the size of buttons, in both themes and with the longest names |
+| Live (`tests/live`) | After a release, the app at its real address with two temporary accounts: a workout with a lost connection, privacy, closed sign-ups and the security headers. See [Releases](#releases) |
 
 `tests/e2e/servers.ts` stands between each browser and the two real servers, the app and the database. A test can switch them off for one device, lose single requests or answers, and put a new version online. Use this to take a connection away. Playwright's own ways, `page.route` and `setOffline`, do not work in WebKit once a service worker answers ([issue 42775](https://github.com/microsoft/playwright/issues/42775)).
 
-Once the app is online, migrations are also tested from the previous release.
-
-GitHub runs everything on each push. The repository is public, so test reports are too: use invented data only.
+GitHub runs everything except the live tests on each push. The repository is public, so test reports are too: use invented data only.

@@ -1,8 +1,17 @@
 # Progress
 
-**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished and ready for Ege to look at.
+**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished. The app is being put online, so that Ege can try it on the iPhone.
 
-**Next task:** Ask Ege whether the app may go online now, see [what I need from you](plan.md#what-i-need-from-you). With a yes, put it online and try it on the iPhone first. Otherwise continue with [step 3](plan.md#step-3-your-programs).
+**Next task:** Put it online. Ege said yes on 28 December 2026. The code is ready. What is left, in this order:
+
+1. Ege creates a free Supabase and a free Vercel account and connects both to Claude.
+2. The agent creates the database in Frankfurt, applies the migrations and compares it with the tested one. Then it creates the website with the two settings, for production only. The steps are in [Releases](architecture.md#releases).
+3. Ege switches sign-ups off in the Supabase dashboard and creates their own account there. Both have no tool in the connector.
+4. Ege merges the pull request with the security headers. Vercel builds `main`.
+5. The agent runs the live check with two temporary accounts and deletes them.
+6. Ege opens the app on the iPhone and adds it to the Home Screen.
+
+Afterwards continue with [step 3](plan.md#step-3-your-programs).
 
 ## What works today
 
@@ -10,7 +19,7 @@ Signing in and out, Today, starting a planned workout, logging, undoing and corr
 
 All of this works without a connection, too. The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. When two devices changed the same set or workout, both versions are shown and one is chosen. The app can be added to the Home Screen, and a new version starts only between workouts.
 
-The app only runs on a developer's computer so far. It is not online, so it has not been on a phone yet.
+The app only runs on a developer's computer so far. It is not online yet, so it has not been on a phone.
 
 ## Phase 1 tasks
 
@@ -27,6 +36,21 @@ The app only runs on a developer's computer so far. It is not online, so it has 
 ## Checks run
 
 GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
+
+**Preparing to go online, 28 December 2026.**
+
+| Check | Result |
+| --- | --- |
+| Everything from steps 1 and 2 again on the new code: 32 browser tests at each of the three sizes, 84 database tests, 75 unit tests | Passed |
+| The same 32 browser tests in WebKit, the engine behind Safari, on GitHub | 31 passed. The one from step 2 only runs in Chromium |
+| New: a password cannot end up in the address, the app sends nothing to other addresses, and no other website can show it. Both tests fail without the security headers | Passed |
+| By hand: a rehearsal with Vercel's own build tool and its routing rules on this machine, 32 browser tests at 390 px | Passed. 12 of them once more with a deployment ID, which breaks the offline start in the old code |
+| By hand: the migrations under the stricter rules of new Supabase projects give visitors and signed-in people the same rights | Passed |
+| By hand: the comparison of two databases notices broken rules, such as a missing policy, a right for visitors or a changed function | Passed, 10 of 10 |
+| By hand: the live check, against the rehearsal. It also notices a right for visitors that was given on purpose | Passed, 4 of 4 |
+| By hand: development version, type check without settings, a build without a database stops | Passed |
+
+**Not run:** anything on the real Vercel or a hosted Supabase. That comes with the accounts.
 
 **Step 2, 27 December 2026.**
 
@@ -76,6 +100,9 @@ The starting decisions are in the [plan](plan.md#choices-the-brief-leaves-open).
 | 27 Dec 2026 | When two devices change the same set, the version that arrived first counts until the person chooses. Only the device that came second asks |
 | 27 Dec 2026 | A new version of the app starts when the app is opened the next time. An "Update" button offers it earlier, but never during a workout |
 | 27 Dec 2026 | The part that opens the app offline is our own small one. The library from the trial brought a second build tool along and made every tap offline a full page load |
+| 28 Dec 2026 | Ege: put the app online now, with free Supabase and Vercel accounts |
+| 28 Dec 2026 | Only `main` goes online. There are no preview versions, because they would work with real data |
+| 28 Dec 2026 | The online database changes before the app, and only in ways the version already on the phone can live with |
 
 ## Changes to the brief from Ege
 
@@ -87,8 +114,8 @@ None yet.
 
 ## Known issues
 
-- **A new account has nothing to do yet.** It says that workouts will appear, but building a program comes in step 3 and blank workouts in step 4. Use the demo account Robin until then.
+- **A new account has nothing to do yet.** It says that workouts will appear, but building a program comes in step 3 and blank workouts in step 4. That goes for Ege's own account online, too, unless the agent enters a program into it. On a developer's computer, use the demo account Robin.
 - **The very first visit needs a connection.** The app has to reach the device once. That takes a moment after the page is visible.
 - **A choice between two versions waits on one device only.** It appears on the device whose change arrived second, and is not visible on the other one.
 - **No way to reset a forgotten password.** It needs an email provider, which the plan has before Phase 4. Until then only an administrator can set a new one.
-- **Before the app goes online:** security headers, and a real account for Ege.
+- **No automatic backups online.** The free Supabase plan has none and pauses after a week without use. The phone keeps its full copy either way.

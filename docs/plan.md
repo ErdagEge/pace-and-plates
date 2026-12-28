@@ -62,7 +62,7 @@ Your whole review demo runs automatically against the production version. I chec
 
 | When | What | Why |
 | --- | --- | --- |
-| After step 2 | Your OK to put the app online, plus free Supabase and Vercel accounts | Your phone needs a web address to open. Supabase stores the data and Vercel serves the app. I do the setup. If you would rather wait, I carry on with step 3 |
+| After step 2 | Free Supabase and Vercel accounts, connected to Claude. Your OK to put the app online came on 28 December 2026 | Your phone needs a web address to open. Supabase stores the data and Vercel serves the app. I do the setup |
 | After step 6 | A week of real use and your notes | This is the field test in the brief |
 | Before Phase 4 | An email provider, probably a domain name, and a choice on backups | Friends need sign-in emails, and their data needs backups. This may cost money, so I will bring prices first |
 | Phase 5 | An OpenAI key with a spending limit, possibly an Apple developer account | Only for the AI assistant and the native app |
