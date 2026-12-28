@@ -39,7 +39,9 @@ It opens on the same address as the development version, so run one at a time. T
 | `npm run test:db`   | Privacy between accounts, uploads and conflicts                     | `npm run db:start`                                             |
 | `npm run test:e2e`  | The app in a browser at three screen sizes, also without its server | `npm run db:start`, and once `npx playwright install chromium` |
 
-GitHub runs all of them on every push, and the browser tests also in WebKit, the engine behind Safari. The tests create their own accounts and delete them again. `npm run test:live` is only for the app online, see [Releases](docs/architecture.md#releases).
+GitHub runs all of them on every push, and the browser tests also in WebKit, the engine behind Safari. The tests create their own accounts and delete them again.
+
+Two more belong to [releases](docs/architecture.md#releases). `npm run test:update` replaces the version that is online by this one in the middle of a workout, which GitHub also does on every push. `npm run test:live` checks the app at its real address.
 
 `test:e2e` makes a new production build without the demo accounts. Run `npm run build` again before you use `npm run start`.
 

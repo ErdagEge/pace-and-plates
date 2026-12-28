@@ -66,7 +66,7 @@ test("start a workout, log a set, refresh, resume, finish and find it in the his
 
 test("a second person sees none of it, on the same device or anywhere else", async ({
   page,
-  browser,
+  laptop,
   athlete,
   newAccount,
 }) => {
@@ -104,13 +104,10 @@ test("a second person sees none of it, on the same device or anywhere else", asy
   await expect(page.getByRole("heading", { name: "not in your history" })).toBeVisible();
 
   // The owner finds the workout on another device.
-  const laptop = await browser.newContext();
-  const other = await laptop.newPage();
-  await signIn(other, athlete);
-  await expect(other.getByText("of 17 sets done")).toHaveText("1 of 17 sets done");
-  await other.getByRole("link", { name: "Resume" }).click();
-  await expect(setRow(other, PRESS, "Set 1").reps).toHaveValue("11");
-  await laptop.close();
+  await signIn(laptop, athlete);
+  await expect(laptop.getByText("of 17 sets done")).toHaveText("1 of 17 sets done");
+  await laptop.getByRole("link", { name: "Resume" }).click();
+  await expect(setRow(laptop, PRESS, "Set 1").reps).toHaveValue("11");
 });
 
 test("visitors are sent to the sign-in page and pages contain no data", async ({

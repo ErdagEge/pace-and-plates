@@ -1,4 +1,5 @@
 import {
+  appIsOnDevice,
   expect,
   pressSignOut,
   savedOnServer,
@@ -11,6 +12,7 @@ import {
 
 test("problems with signing in are explained", async ({ page, servers, athlete }) => {
   await page.goto("/sign-in");
+  await appIsOnDevice(page);
   await page.getByLabel("Email").fill(athlete.email);
   await page.getByLabel("Password").fill(athlete.password);
 

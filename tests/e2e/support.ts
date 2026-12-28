@@ -1,5 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { createTestAccount, deleteAccount, type Account } from "../../fixtures/local-supabase";
 import { programOperation, UPPER_LOWER, type ProgramPlan } from "../../fixtures/programs";
 import type { Json } from "../../src/data/remote/database.types";
@@ -34,19 +40,18 @@ const NO_ACCESS = / due to access control checks\.$/;
  * Anything the browser complains about fails the test, even when the screen looks right.
  * Only failed requests are left out. What the app makes of them is on the screen.
  */
-export async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
+export async function withoutComplaints(context: BrowserContext, provide: () => Promise<void>) {
   const complaints: string[] = [];
-  page.on("console", (message) => {
+  context.on("console", (message) => {
     const text = message.text();
-    if (process.env.CI && message.type() === "error") console.log(`[console] ${text}`);
     const isFailedRequest = NO_ANSWER.test(text) || NO_ACCESS.test(text);
     if (message.type() === "error" && !isFailedRequest) complaints.push(text);
   });
-  page.on("pageerror", ({ message }) => {
-    if (process.env.CI) console.log(`[pageerror] ${message}`);
+  context.on("weberror", (problem) => {
+    const { message } = problem.error();
     if (!NO_ACCESS.test(message)) complaints.push(`Not caught: ${message}`);
   });
-  await provide(page);
+  await provide();
   expect(complaints).toEqual([]);
 }
 
@@ -68,10 +73,10 @@ export const test = base.extend<Fixtures>({
     await saveProgram(athlete, UPPER_LOWER);
     await provide(athlete);
   },
-  page: ({ page }, provide) => withoutComplaints(page, provide),
+  context: ({ context }, provide) => withoutComplaints(context, () => provide(context)),
   laptop: async ({ browser, laptopServers }, provide) => {
     const context = await browser.newContext({ baseURL: laptopServers.app.url });
-    await withoutComplaints(await context.newPage(), provide);
+    await withoutComplaints(context, async () => provide(await context.newPage()));
     await context.close();
   },
 });
@@ -119,6 +124,51 @@ export async function appIsOnDevice(page: Page) {
     .toBe("activated");
 }
 
+/** The browser has downloaded a newer version of the app, which starts later. */
+export async function newVersionIsWaiting(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
+      ),
+    )
+    .toBe(true);
+}
+
+/** Closes the app and opens it again. This starts a version that was waiting. */
+export async function reopen(page: Page) {
+  const context = page.context();
+  await page.close();
+  // Wait until the old version has stopped. Someone who is faster than that gets the old version
+  // once more, but Chromium loses the request when a test tool is attached.
+  await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  return reopened;
+}
+
+/**
+ * Playwright can tell a browser that it has no connection. WebKit then fails every request before
+ * the app on the device can answer, so there only the servers are gone. A later version of
+ * Playwright repairs this: https://github.com/microsoft/playwright/issues/42775
+ */
+const canGoOffline = (context: BrowserContext) =>
+  context.browser()!.browserType().name() !== "webkit";
+
+export async function goOffline(context: BrowserContext, servers: Servers) {
+  if (canGoOffline(context)) await context.setOffline(true);
+  await servers.switchOff();
+}
+
+export async function goOnline(context: BrowserContext, servers: Servers) {
+  await servers.switchOn();
+  if (canGoOffline(context)) return context.setOffline(false);
+  // What a browser tells its pages when the connection is back.
+  for (const page of context.pages()) {
+    await page.evaluate(() => void window.dispatchEvent(new Event("online")));
+  }
+}
+
 /** One set on the workout screen. */
 export function setRow(page: Page, exercise: string, name: string) {
   const group = page.getByRole("group", { name: exercise });
@@ -139,7 +189,8 @@ export async function typedIsStored(page: Page, { id }: Account, text: string) {
       const result = <T>(request: IDBRequest<T>) =>
         new Promise<T>((resolve) => (request.onsuccess = () => resolve(request.result)));
       const db = await result(indexedDB.open(name));
-      const drafts = ["drafts", "form_drafts"].map((table) =>
+      const tables = [...db.objectStoreNames].filter((table) => table.endsWith("drafts"));
+      const drafts = tables.map((table) =>
         result(db.transaction(table).objectStore(table).getAll()),
       );
       const text = JSON.stringify(await Promise.all(drafts));

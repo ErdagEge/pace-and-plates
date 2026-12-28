@@ -83,21 +83,18 @@ test("a workout can be discarded, and only after a question", async ({ page, ath
 
 test("a set finished on another device replaces what was half-typed here", async ({
   page,
-  browser,
+  laptop,
   athlete,
 }) => {
   const set = setRow(page, PRESS, "Set 1");
   await set.load.fill("26");
   await set.reps.fill("12");
 
-  const laptop = await browser.newContext();
-  const other = await laptop.newPage();
-  await signIn(other, athlete);
-  await other.getByRole("link", { name: "Resume" }).click();
-  await setRow(other, PRESS, "Set 1").reps.fill("9");
-  await setRow(other, PRESS, "Set 1").done.click();
+  await signIn(laptop, athlete);
+  await laptop.getByRole("link", { name: "Resume" }).click();
+  await setRow(laptop, PRESS, "Set 1").reps.fill("9");
+  await setRow(laptop, PRESS, "Set 1").done.click();
   await expect.poll(async () => (await savedOnServer(athlete)).sets).toHaveLength(1);
-  await laptop.close();
 
   // Ticking another set also fetches the result from the laptop.
   await setRow(page, PRESS, "Set 2").reps.fill("10");

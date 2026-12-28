@@ -37,7 +37,7 @@ async function account(name: "one" | "two"): Promise<Account> {
 }
 
 const test = base.extend({
-  page: ({ page }, provide) => withoutComplaints(page, provide),
+  context: ({ context }, provide) => withoutComplaints(context, () => provide(context)),
 });
 
 test("nobody can create an account", async ({ request }) => {

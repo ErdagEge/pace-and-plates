@@ -1,9 +1,11 @@
-import type { BrowserContext, Page } from "@playwright/test";
-import type { Servers } from "./servers";
 import {
   appIsOnDevice,
   expect,
   expectUsable,
+  goOffline,
+  goOnline,
+  newVersionIsWaiting,
+  reopen,
   savedOnServer,
   setRow,
   signIn,
@@ -12,28 +14,6 @@ import {
 } from "./support";
 
 const PRESS = "Incline dumbbell press";
-
-/**
- * Playwright can tell a browser that it has no connection. WebKit then fails every request before
- * the app on the device can answer, so there only the servers are gone. A later version of
- * Playwright repairs this: https://github.com/microsoft/playwright/issues/42775
- */
-const canGoOffline = (context: BrowserContext) =>
-  context.browser()!.browserType().name() !== "webkit";
-
-async function goOffline(context: BrowserContext, servers: Servers) {
-  if (canGoOffline(context)) await context.setOffline(true);
-  await servers.switchOff();
-}
-
-async function goOnline(context: BrowserContext, servers: Servers) {
-  await servers.switchOn();
-  if (canGoOffline(context)) return context.setOffline(false);
-  // What a browser tells its pages when the connection is back.
-  for (const page of context.pages()) {
-    await page.evaluate(() => void window.dispatchEvent(new Event("online")));
-  }
-}
 
 test("the app is switched off in the middle of a workout and comes back twice", async ({
   page,
@@ -229,15 +209,6 @@ test("the app opens when the browser cannot read what it stored", async ({
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
 
-const newVersionIsWaiting = (page: Page) =>
-  expect
-    .poll(() =>
-      page.evaluate(async () =>
-        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
-      ),
-    )
-    .toBe(true);
-
 test("a new version waits until the workout is over", async ({ page, athlete, servers }) => {
   const update = page.getByRole("button", { name: "Update" });
   await signIn(page, athlete);
@@ -291,13 +262,8 @@ test("opening the app again starts the new version and keeps what was not upload
   await expect(page.getByText("1 of 17 sets done")).toBeVisible();
   await setRow(page, PRESS, "Set 2").reps.fill("10");
   await typedRepsAreStored(page, athlete, "10");
-  await page.close();
-  // Wait until the old version has stopped. Someone who is faster than that gets the old version
-  // once more, but Chromium loses the request when a test tool is attached.
-  await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
 
-  const reopened = await context.newPage();
-  await reopened.goto("/");
+  const reopened = await reopen(page);
   await expect(reopened).toHaveTitle("Today · Pace & Plates 2");
   await reopened.getByRole("link", { name: "Resume" }).click();
   await expect(reopened.getByText("1 of 17 sets done")).toBeVisible();

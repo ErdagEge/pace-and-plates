@@ -68,3 +68,24 @@ jobs:
           name: browser-test-report
           path: playwright-report
           retention-days: 7
+
+  update:
+    name: Update from the version online
+    # `main` is the version online, so it has nothing to update from.
+    if: github.ref_name != 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: git fetch --depth 1 origin main && git worktree add ../online FETCH_HEAD
+      - run: npm ci && npm run db:start && npm run db:demo
+        working-directory: ../online
+      - run: npm run test:update
+        env:
+          ONLINE_VERSION: ../online

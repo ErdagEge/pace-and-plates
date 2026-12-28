@@ -113,9 +113,9 @@ test("a device without free storage is explained, and works once there is some",
   await expect(page.getByText("Synced")).toBeVisible();
 });
 
-test("a browser that blocks all site data is explained", async ({ context }) => {
+test("a browser that blocks all site data is explained", async ({ browser }) => {
   // Not the usual `page`, because the browser is meant to complain here.
-  const page = await context.newPage();
+  const page = await browser.newPage();
   await page.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
       get: () => {
@@ -127,6 +127,7 @@ test("a browser that blocks all site data is explained", async ({ context }) => 
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "No access to storage" })).toBeVisible();
   }
+  await page.close();
 });
 
 test("an address that does not exist leads back to Today", async ({ page }) => {
