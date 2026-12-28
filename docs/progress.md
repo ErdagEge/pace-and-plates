@@ -2,14 +2,12 @@
 
 **Current phase:** Phase 1. Steps 1 and 2 of 6 are finished. The app is being put online, so that Ege can try it on the iPhone.
 
-**Next task:** Put it online. Ege said yes on 28 December 2026. The code is ready. What is left, in this order:
+**Next task:** Put it online. Ege said yes on 28 December 2026, and both free accounts are connected to Claude. The database is online in Frankfurt, with the same structure and access rules as the tested one. What is left, in this order:
 
-1. Ege creates a free Supabase and a free Vercel account and connects both to Claude.
-2. The agent creates the database in Frankfurt, applies the migrations and compares it with the tested one. Then it creates the website with the two settings, for production only. The steps are in [Releases](architecture.md#releases).
-3. Ege switches sign-ups off in the Supabase dashboard and creates their own account there. Both have no tool in the connector.
-4. Ege merges the pull request with the security headers. Vercel builds `main`.
-5. The agent runs the live check with two temporary accounts and deletes them.
-6. Ege opens the app on the iPhone and adds it to the Home Screen.
+1. Ege connects GitHub to the Vercel account, and gives the Vercel team a neutral name, because the public repository shows it with every release. Ege also switches sign-ups off in the Supabase dashboard, creates their own login there, and merges the pull request with the security headers. The connectors have no tool for the first four.
+2. The agent creates the website with the two settings, for production only, and lets Vercel build `main`. The steps are in [Releases](architecture.md#releases).
+3. The agent checks from outside that sign-ups are off, runs the live check with two temporary accounts and deletes them.
+4. Ege opens the app on the iPhone and adds it to the Home Screen.
 
 Afterwards continue with [step 3](plan.md#step-3-your-programs).
 
@@ -19,7 +17,7 @@ Signing in and out, Today, starting a planned workout, logging, undoing and corr
 
 All of this works without a connection, too. The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. When two devices changed the same set or workout, both versions are shown and one is chosen. The app can be added to the Home Screen, and a new version starts only between workouts.
 
-The app only runs on a developer's computer so far. It is not online yet, so it has not been on a phone.
+The app only runs on a developer's computer so far. Its database is online, but the app is not, so it has not been on a phone.
 
 ## Phase 1 tasks
 
@@ -49,8 +47,10 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: the comparison of two databases notices broken rules, such as a missing policy, a right for visitors or a changed function | Passed, 10 of 10 |
 | By hand: the live check, against the rehearsal. It also notices a right for visitors that was given on purpose | Passed, 4 of 4 |
 | By hand: development version, type check without settings, a build without a database stops | Passed |
+| By hand: the online database after the four migrations. All nine lines of the comparison are the same as in the tested one, and Supabase's own check gives no warnings | Passed |
+| By hand, in the online database: two temporary people cannot see, change or add to each other's records, and a visitor sees nothing. The test was undone at the end | Passed |
 
-**Not run:** anything on the real Vercel or a hosted Supabase. That comes with the accounts.
+**Not run:** anything on the real Vercel, and the app together with the online database.
 
 **Step 2, 27 December 2026.**
 
