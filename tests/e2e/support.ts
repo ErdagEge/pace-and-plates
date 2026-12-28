@@ -38,10 +38,12 @@ export async function withoutComplaints(page: Page, provide: (page: Page) => Pro
   const complaints: string[] = [];
   page.on("console", (message) => {
     const text = message.text();
+    if (process.env.CI && message.type() === "error") console.log(`[console] ${text}`);
     const isFailedRequest = NO_ANSWER.test(text) || NO_ACCESS.test(text);
     if (message.type() === "error" && !isFailedRequest) complaints.push(text);
   });
   page.on("pageerror", ({ message }) => {
+    if (process.env.CI) console.log(`[pageerror] ${message}`);
     if (!NO_ACCESS.test(message)) complaints.push(`Not caught: ${message}`);
   });
   await provide(page);
