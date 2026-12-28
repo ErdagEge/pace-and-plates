@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { relative } from "node:path";
 import { noServiceWorker, serviceWorker, type Shell } from "@/features/shell/service-worker";
 
@@ -16,13 +16,9 @@ export async function GET() {
 }
 
 async function shell(): Promise<Shell> {
-  const [version, routes, files] = await Promise.all([
-    readFile(".next/BUILD_ID", "utf8"),
-    filesIn("src/app"),
-    filesIn(".next/static"),
-  ]);
+  const [routes, files] = await Promise.all([filesIn("src/app"), filesIn(".next/static")]);
   return {
-    version,
+    version: process.env.APP_VERSION!,
     pages: routes.filter((file) => /(^|\/)page\.tsx$/.test(file)).map(pathOf),
     files: files.map((file) => `/_next/static/${file}`),
   };

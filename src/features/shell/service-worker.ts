@@ -10,7 +10,7 @@
  */
 
 export type Shell = {
-  /** Different for every build, and part of every page. */
+  /** Different for every build, and written into every page. */
   version: string;
   /** The paths of all pages. What comes after a question mark makes no difference to them. */
   pages: string[];
