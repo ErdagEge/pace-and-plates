@@ -24,23 +24,25 @@ async function withServers(provide: (servers: Servers) => Promise<void>, { proje
   await servers.switchOff();
 }
 
+/** What browsers write about a request that got no answer. WebKit has several ways to say it. */
+const NO_ANSWER =
+  /^Failed to load resource:|^CORS-preflight request was blocked$|^Could not connect to /;
+/** Another of WebKit's ways. It arrives here like an error that the app did not catch. */
+const NO_ACCESS = / due to access control checks\.$/;
+
 /**
  * Anything the browser complains about fails the test, even when the screen looks right.
  * Only failed requests are left out. What the app makes of them is on the screen.
  */
 export async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
   const complaints: string[] = [];
-  const note = (text: string) => {
-    const failed = text.startsWith("Failed to load resource:");
-    // WebKit says more about a request that got no answer.
-    const noAnswer =
-      text === "CORS-preflight request was blocked" ||
-      text.endsWith("due to access control checks.");
-    if (!failed && !noAnswer) complaints.push(text);
-  };
-  page.on("pageerror", (error) => note(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") note(message.text());
+    const text = message.text();
+    const isFailedRequest = NO_ANSWER.test(text) || NO_ACCESS.test(text);
+    if (message.type() === "error" && !isFailedRequest) complaints.push(text);
+  });
+  page.on("pageerror", ({ message }) => {
+    if (!NO_ACCESS.test(message)) complaints.push(`Not caught: ${message}`);
   });
   await provide(page);
   expect(complaints).toEqual([]);

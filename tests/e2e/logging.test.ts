@@ -125,6 +125,24 @@ test("a set finished on another device replaces what was half-typed here", async
     ]);
 });
 
+test("coming back opens the workout at the exercise that is up next", async ({ page }) => {
+  for (const [name, reps] of [
+    ["Set 1", "11"],
+    ["Set 2", "10"],
+    ["Set 3", "8"],
+  ] as const) {
+    await setRow(page, PRESS, name).reps.fill(reps);
+    await setRow(page, PRESS, name).done.click();
+  }
+  await expect(page.getByText("3 of 17 sets done")).toBeVisible();
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "Resume" }).click();
+  await expect(page.getByRole("heading", { name: "Chest-supported row" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: PRESS })).not.toBeInViewport();
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
+});
+
 test("the keyboard is enough", async ({ page }) => {
   const first = setRow(page, PRESS, "Set 1");
   await first.load.focus();

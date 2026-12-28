@@ -1,3 +1,4 @@
+import { groupBy } from "./group-by.ts";
 import type { LoadType } from "./loads.ts";
 
 /** The exercise library: what an exercise is, and how to find one. */
@@ -113,7 +114,7 @@ export const isSameMovement = (a: Exercise, b: Exercise) => isSameName(a.movemen
 /** Variations of one lift together, everything in alphabetical order. */
 export function groupByMovement<T extends Exercise>(exercises: T[]) {
   const sorted = exercises.toSorted((a, b) => alphabetically(a.name, b.name));
-  const groups = Map.groupBy(sorted, ({ movement }) => nameKey(movement));
+  const groups = groupBy(sorted, ({ movement }) => nameKey(movement));
   return [...groups.values()]
     .map((variations) => ({ movement: variations[0]!.movement, exercises: variations }))
     .toSorted((a, b) => alphabetically(a.movement, b.movement));

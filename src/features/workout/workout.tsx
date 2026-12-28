@@ -81,7 +81,10 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
     workout.exercises.findIndex(({ sets }) => sets.some(({ status }) => status === "planned")),
   );
   const upNext = useRef<HTMLElement>(null);
-  useEffect(() => upNext.current?.scrollIntoView(), []);
+  useEffect(() => {
+    // Newer browsers return a promise here, and React must not take it for a clean-up.
+    upNext.current?.scrollIntoView();
+  }, []);
 
   const partnersOf = (exercise: SessionExercise) =>
     blocksOf(workout.exercises)

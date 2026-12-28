@@ -1,6 +1,7 @@
 import { forgetEqualVersions, setAside } from "@/data/local/choices";
 import type { LocalDatabase } from "@/data/local/database";
 import { isEqual } from "@/data/local/save";
+import { groupBy } from "@/domain/group-by";
 import type { Operation, Outcome, PulledPage, RowChange, ServerRow, SyncedTable } from "./protocol";
 
 /**
@@ -172,7 +173,7 @@ function withChanges(row: ServerRow["row"], changes: RowChange[]): ServerRow["ro
 /** What waits for each row, in the order in which it was done. */
 async function unsentChanges(db: LocalDatabase): Promise<Map<string, RowChange[]>> {
   const operations = await db.outbox.toArray();
-  return Map.groupBy(
+  return groupBy(
     operations.flatMap(({ changes }) => changes),
     ({ table, id }) => keyOf(table, id),
   );
