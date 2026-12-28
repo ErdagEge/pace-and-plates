@@ -126,21 +126,27 @@ export function setRow(page: Page, exercise: string, name: string) {
 }
 
 /**
- * Waits until the reps typed into a set are stored on the device. That takes a moment, and a test
+ * Waits until something typed is stored on the device as a draft. That takes a moment, and a test
  * refreshes the page faster than any person can.
  */
-export async function typedRepsAreStored(page: Page, { id }: Account, reps: string) {
+export async function typedIsStored(page: Page, { id }: Account, text: string) {
   const stored = () =>
     page.evaluate(async (name) => {
       const result = <T>(request: IDBRequest<T>) =>
         new Promise<T>((resolve) => (request.onsuccess = () => resolve(request.result)));
       const db = await result(indexedDB.open(name));
-      const drafts = await result(db.transaction("drafts").objectStore("drafts").getAll());
+      const drafts = ["drafts", "form_drafts"].map((table) =>
+        result(db.transaction(table).objectStore(table).getAll()),
+      );
+      const text = JSON.stringify(await Promise.all(drafts));
       db.close();
-      return drafts.map((draft: { reps: string }) => draft.reps);
+      return text;
     }, `pace-${id}`);
-  await expect.poll(stored).toContain(reps);
+  await expect.poll(stored).toContain(text);
 }
+
+export const typedRepsAreStored = (page: Page, account: Account, reps: string) =>
+  typedIsStored(page, account, `"reps":"${reps}"`);
 
 /** What the server holds, seen as the account itself. */
 export async function savedOnServer({ client }: Account) {
@@ -169,7 +175,7 @@ export async function expectUsable(page: Page, screen: string) {
   expect(overflow, `${screen} scrolls sideways`).toBe(0);
 
   const small = await page.evaluate(() =>
-    [...document.querySelectorAll("a, button, input:not([type=hidden])")]
+    [...document.querySelectorAll("a, button, input, select, textarea, summary")]
       .map((element) => element.closest("label") ?? element) // Tapping a label works as well.
       .map((element) => ({ box: element.getBoundingClientRect(), text: element.textContent }))
       .filter(({ box }) => box.width > 0 && box.height < 44)

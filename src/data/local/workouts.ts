@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { addDays, type LocalDate } from "@/domain/calendar";
 import {
   completeSet,
   countSets,
@@ -10,7 +11,7 @@ import {
 import type { LocalDatabase } from "./database";
 import { newId } from "./ids";
 import { loadPlan } from "./programs";
-import type { EditedValues, Rows } from "./rows";
+import { inOrder, kept, type EditedValues, type Rows } from "./rows";
 import { insert, save, update } from "./save";
 
 /** Starting, logging, finishing and looking back at workouts. */
@@ -22,9 +23,6 @@ export type SessionSummary = Session & { done: number; total: number };
 
 const change = <T>(db: LocalDatabase, work: () => Promise<T>) =>
   db.transaction("rw", [...db.savedTogether, db.drafts], work);
-
-const inOrder = <T extends { deleted_at: string | null; position: number }>(rows: T[]) =>
-  rows.filter((row) => row.deleted_at === null).sort((a, b) => a.position - b.position);
 
 /** Newest first. */
 async function sessionsWith(db: LocalDatabase, status: Session["status"], limit = Infinity) {
@@ -60,6 +58,22 @@ export async function finishedWorkouts(db: LocalDatabase, limit: number) {
       workouts: await summarize(db, sessions.slice(0, limit)),
       hasMore: sessions.length > limit,
     };
+  });
+}
+
+/** Finished workouts that belong to one day, newest first. */
+export async function finishedOn(db: LocalDatabase, date: LocalDate): Promise<SessionSummary[]> {
+  return db.transaction("r", db.synced, async () => {
+    // Starts a day early, because the moment is stored in UTC.
+    const recent = await db.sessions
+      .where("[status+started_at]")
+      .between(["completed", addDays(date, -1)], ["completed", Dexie.maxKey])
+      .reverse()
+      .toArray();
+    return summarize(
+      db,
+      kept(recent).filter(({ local_date }) => local_date === date),
+    );
   });
 }
 

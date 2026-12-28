@@ -139,6 +139,79 @@ test("every screen opens with the server switched off", async ({
   await opensAgain("Pace & Plates");
 });
 
+test("a program is made and trained with the server switched off", async ({
+  page,
+  context,
+  newAccount,
+  servers,
+}) => {
+  const person = await newAccount("planner");
+  await signIn(page, person);
+  await appIsOnDevice(page);
+  await goOffline(context, servers);
+
+  const opensAgain = async (name: string) => {
+    const title = page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(title).toBeVisible();
+    await page.reload();
+    await expect(title).toBeVisible();
+  };
+  await page.getByRole("link", { name: "Create a program" }).click();
+  await opensAgain("New program");
+  await page.getByRole("textbox", { name: "Name" }).fill("Two days");
+  await page.getByRole("button", { name: "Create program" }).click();
+  await opensAgain("Two days");
+  await page.getByRole("link", { name: "Add workout" }).click();
+  await opensAgain("New workout");
+  await page.getByRole("textbox", { name: "Name" }).fill("Legs");
+  await page.getByRole("button", { name: "Create workout" }).click();
+  await opensAgain("Legs");
+
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("Sled pull");
+  await page.getByRole("link", { name: "New exercise" }).click();
+  await opensAgain("New exercise");
+  await page.getByRole("combobox", { name: "Equipment" }).selectOption("Other");
+  await page.getByRole("button", { name: "Create exercise" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("button", { name: "Add 1 exercise" }).click();
+  await opensAgain("Legs");
+  await page.getByRole("link", { name: "Sled pull" }).click();
+  await opensAgain("Sled pull");
+  await page.getByRole("textbox", { name: "Reps, from" }).fill("10");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("3 × 10")).toBeVisible();
+  await page.getByRole("link", { name: "Edit workout" }).click();
+  await opensAgain("Edit workout");
+
+  const tabs = page.getByRole("navigation");
+  await tabs.getByRole("link", { name: "Training" }).click();
+  await page.getByRole("link", { name: /^Exercises/ }).click();
+  await opensAgain("Exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("sled");
+  await page.getByRole("link", { name: "Sled pull" }).click();
+  await opensAgain("Sled pull");
+  await tabs.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Start Legs" }).click();
+  await setRow(page, "Sled pull", "Set 1").reps.fill("9");
+  await setRow(page, "Sled pull", "Set 1").done.click();
+  await expect(page.getByText("1 of 3 sets done")).toBeVisible();
+
+  await goOnline(context, servers);
+  await expect.poll(async () => (await savedOnServer(person)).sets).toMatchObject([{ reps: 9 }]);
+  const { data } = await person.client
+    .from("programs")
+    .select(
+      "name, program_workouts(name, program_exercises(exercises(name), program_sets(rep_min)))",
+    );
+  const sets = [{ rep_min: 10 }, { rep_min: 10 }, { rep_min: 10 }];
+  const exercises = [{ exercises: { name: "Sled pull" }, program_sets: sets }];
+  expect(data).toEqual([
+    { name: "Two days", program_workouts: [{ name: "Legs", program_exercises: exercises }] },
+  ]);
+});
+
 test("the app opens when the browser cannot read what it stored", async ({
   page,
   context,

@@ -73,6 +73,7 @@ export function oneRowInEveryTable() {
     exercises: uuid(),
     programs: uuid(),
     program_workouts: uuid(),
+    program_schedule: uuid(),
     program_exercises: uuid(),
     program_sets: uuid(),
     sessions: uuid(),
@@ -96,6 +97,11 @@ export function oneRowInEveryTable() {
     }),
     add("programs", { name: "Private program" }),
     add("program_workouts", { program_id: ids.programs, name: "Private workout", position: 0 }),
+    add("program_schedule", {
+      program_workout_id: ids.program_workouts,
+      weekday: 7,
+      valid_from: "2026-12-01",
+    }),
     add("program_exercises", {
       program_workout_id: ids.program_workouts,
       exercise_id: ids.exercises,

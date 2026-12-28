@@ -1,4 +1,4 @@
-import type { SetKind } from "@/domain/session";
+import type { SetKind } from "@/domain/plan";
 
 /** Working sets are counted. Warm-ups get a W and do not take a number. */
 export function setLabel(sets: { kind: SetKind }[], index: number) {

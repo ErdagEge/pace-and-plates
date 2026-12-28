@@ -59,7 +59,15 @@
 }
 
 @theme {
-  /* For a line that is usually gone again in a moment. Until it shows, it takes up no space. */
+  /* For something that is usually gone again before anyone has read it. */
+  --animate-patient: patient 1ms 0.6s backwards;
+  @keyframes patient {
+    from {
+      visibility: hidden;
+    }
+  }
+
+  /* The same for a line in the navigation. Until it shows, it takes up no space. */
   --animate-late: late 1ms 1.5s backwards;
   @keyframes late {
     from {

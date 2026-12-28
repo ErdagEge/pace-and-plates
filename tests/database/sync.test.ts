@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Account } from "../../fixtures/local-supabase";
 import { programOperation, UPPER_LOWER } from "../../fixtures/programs";
 import type { Rows } from "@/data/local/rows";
-import type { Operation, RowChange } from "@/data/sync/protocol";
+import { SYNCED_TABLES, type Operation, type Outcome, type RowChange } from "@/data/sync/protocol";
 import { oneRowInEveryTable, operation, pull, push, testAccounts, uuid } from "./support";
 
 const account = testAccounts();
@@ -266,6 +266,157 @@ describe("uploading", () => {
   });
 });
 
+describe("uploading an edit that says what it replaces", () => {
+  let person: Account;
+  const { ids, operation: everything } = oneRowInEveryTable();
+  const change = (
+    table: keyof typeof ids,
+    values: RowChange["values"],
+    was: RowChange["was"],
+  ): RowChange => ({ table, id: ids[table], base_rev: 0, was, values });
+  const program = async () =>
+    (await person.client.from("programs").select("*").eq("id", ids.programs).single()).data!;
+
+  beforeEach(async () => {
+    person = await account();
+    // Every person gets rows of their own.
+    for (const table of Object.keys(ids) as (keyof typeof ids)[]) {
+      const id = uuid();
+      everything.changes = JSON.parse(
+        JSON.stringify(everything.changes).replaceAll(ids[table], id),
+      ) as RowChange[];
+      ids[table] = id;
+    }
+    everything.op_id = uuid();
+    expect(await push(person, [everything])).toMatchObject([{ status: "applied" }]);
+  });
+
+  it("combines changes to different values of one row", async () => {
+    const [phone, laptop] = await push(person, [
+      operation("rename", [change("programs", { name: "New name" }, { name: "Private program" })]),
+      operation("describe", [change("programs", { notes: "New notes" }, { notes: null })]),
+    ]);
+    expect([phone, laptop]).toMatchObject([{ status: "applied" }, { status: "applied" }]);
+    expect(await program()).toMatchObject({ name: "New name", notes: "New notes" });
+  });
+
+  it("follows a chain of edits that were made without a connection", async () => {
+    const rename = (from: string, to: string) =>
+      operation("rename", [change("programs", { name: to }, { name: from })]);
+    const outcomes = await push(person, [rename("Private program", "B"), rename("B", "C")]);
+    expect(outcomes).toMatchObject([{ status: "applied" }, { status: "applied" }]);
+    expect((await program()).name).toBe("C");
+  });
+
+  it("clashes when another device changed the same value first", async () => {
+    const rename = (name: string) =>
+      operation("rename", [change("programs", { name }, { name: "Private program" })]);
+    const [first, second] = await push(person, [rename("One"), rename("Two")]);
+    expect(first).toMatchObject({ status: "applied" });
+    expect(second).toMatchObject({
+      status: "conflict",
+      server_rows: [{ table: "programs", row: { name: "One" } }],
+    });
+    expect((await program()).name).toBe("One");
+    expect((await person.client.from("sync_conflicts").select("id")).data).toHaveLength(1);
+  });
+
+  it("clashes when another device deleted the row first", async () => {
+    const outcomes = await push(person, [
+      operation("delete", [change("programs", { deleted_at: at(1) }, { deleted_at: null })]),
+      operation("rename", [
+        change("programs", { name: "Too late" }, { name: "Private program", deleted_at: null }),
+      ]),
+    ]);
+    expect(outcomes).toMatchObject([{ status: "applied" }, { status: "conflict" }]);
+    expect((await program()).name).toBe("Private program");
+  });
+
+  it("does not clash about values it does not mention", async () => {
+    const move = (position: number) =>
+      operation("move", [change("program_workouts", { position }, {})]);
+    expect(await push(person, [move(3), move(1)])).toMatchObject([
+      { status: "applied" },
+      { status: "applied" },
+    ]);
+  });
+
+  it("recognizes equal lists and numbers however they were written", async () => {
+    const own = { primary_muscles: ["chest"], secondary_muscles: [], notes: null };
+    const target = await push(person, [
+      operation("sets", [change("program_sets", { target_load_kg: 22.5 }, { rep_min: null })]),
+      operation("sets", [change("program_sets", { rep_min: 5 }, { target_load_kg: 22.5 })]),
+      operation("muscles", [change("exercises", { primary_muscles: ["lats", "chest"] }, own)]),
+      operation("muscles", [
+        change("exercises", { notes: "x" }, { primary_muscles: ["lats", "chest"] }),
+      ]),
+    ]);
+    expect(target.map(({ status }) => status)).toEqual(Array(4).fill("applied"));
+  });
+
+  it("answers a clash about a planned exercise with all of its sets", async () => {
+    const [phone, laptop] = [uuid(), uuid()];
+    const otherSet = uuid();
+    const outcomes = await push(person, [
+      operation("exercise.edit", [
+        change("program_exercises", { sets_version: phone }, { sets_version: null }),
+        {
+          table: "program_sets",
+          id: otherSet,
+          base_rev: null,
+          values: { program_exercise_id: ids.program_exercises, position: 1, rep_min: 5 },
+        },
+      ]),
+      operation("exercise.edit", [
+        change("program_exercises", { sets_version: laptop }, { sets_version: null }),
+        change("program_sets", { rep_min: 12 }, {}),
+      ]),
+    ]);
+    expect(outcomes).toMatchObject([{ status: "applied" }, { status: "conflict" }]);
+    const rows = (outcomes[1] as Extract<Outcome, { status: "conflict" }>).server_rows;
+    expect(rows).toContainEqual({
+      table: "program_exercises",
+      row: expect.objectContaining({ sets_version: phone }),
+    });
+    const sets = rows.filter(({ table }) => table === "program_sets").map(({ row }) => row);
+    expect(new Set(sets.map(({ id }) => id))).toEqual(new Set([ids.program_sets, otherSet]));
+    expect(sets).toContainEqual(expect.objectContaining({ id: ids.program_sets, rep_min: null }));
+  });
+
+  it.each([
+    ["an unknown column", "programs", { colour: "red" }, "42703"],
+    ["a row that does not exist", "sessions", {}, "P0002"],
+  ] as const)("refuses %s", async (_, table, was, code) => {
+    const id = table === "programs" ? ids.programs : uuid();
+    const wrong = { table, id, base_rev: 0, was, values: { name: "x" } };
+    expect(await push(person, [operation("bad", [wrong])])).toMatchObject([
+      { status: "failed", code },
+    ]);
+  });
+});
+
+describe("the schedule", () => {
+  it.each([
+    ["an eighth weekday", { weekday: 8 }],
+    ["an end before the start", { valid_to: "2026-11-30" }],
+  ])("refuses %s", async (_, wrong) => {
+    const person = await account();
+    const { ids, operation: everything } = oneRowInEveryTable();
+    const values = {
+      program_workout_id: ids.program_workouts,
+      weekday: 1,
+      valid_from: "2026-12-01",
+    };
+    const outcomes = await push(person, [
+      everything,
+      operation("schedule", [
+        { table: "program_schedule", id: uuid(), base_rev: null, values: { ...values, ...wrong } },
+      ]),
+    ]);
+    expect(outcomes).toMatchObject([{ status: "applied" }, { status: "failed", code: "23514" }]);
+  });
+});
+
 describe("downloading", () => {
   it("delivers every table in small pages, in order, without gaps or repeats", async () => {
     const person = await account();
@@ -277,7 +428,7 @@ describe("downloading", () => {
     ]);
 
     const all = (await pull(person)).changes;
-    expect(new Set(all.map(({ table }) => table)).size).toBe(9);
+    expect(new Set(all.map(({ table }) => table))).toEqual(new Set(SYNCED_TABLES));
 
     const paged = [];
     let since = 0;

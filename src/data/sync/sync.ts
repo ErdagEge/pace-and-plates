@@ -1,5 +1,6 @@
 import { forgetEqualVersions, setAside } from "@/data/local/choices";
 import type { LocalDatabase } from "@/data/local/database";
+import { isEqual } from "@/data/local/save";
 import type { Operation, Outcome, PulledPage, RowChange, ServerRow, SyncedTable } from "./protocol";
 
 /**
@@ -62,7 +63,7 @@ async function recordOutcomes(db: LocalDatabase, outcomes: Outcome[]) {
         // Another device was first. Show its version, and keep this one until someone chooses.
         await db.outbox.delete(seq);
         await setAside(db, operation.changes);
-        await removeUnsavedRows(db, operation.changes);
+        await removeUnsavedRows(db, operation.changes, outcome.server_rows);
         await storeServerRows(db, outcome.server_rows);
       } else {
         const { code, message } = outcome;
@@ -85,11 +86,13 @@ async function recordOutcomes(db: LocalDatabase, outcomes: Outcome[]) {
   });
 }
 
-/** Rows that a conflicting operation wanted to add do not exist on the server. */
-async function removeUnsavedRows(db: LocalDatabase, changes: RowChange[]) {
-  const edited = await rowsWithUnsentEdits(db);
-  for (const { table, id, base_rev } of changes) {
-    if (base_rev === null && !edited.has(keyOf(table, id))) await db.table(table).delete(id);
+/** The answer to a clash holds every row the server has. The others were never saved there. */
+async function removeUnsavedRows(db: LocalDatabase, changes: RowChange[], saved: ServerRow[]) {
+  const unsent = await unsentChanges(db);
+  const onServer = new Set(saved.map(({ table, row }) => keyOf(table, row.id)));
+  for (const { table, id } of changes) {
+    const key = keyOf(table, id);
+    if (!onServer.has(key) && !unsent.has(key)) await db.table(table).delete(id);
   }
 }
 
@@ -111,35 +114,68 @@ async function download(db: LocalDatabase, remote: Remote, signal: AbortSignal) 
 
   // Written together, so that no screen ever shows half a workout.
   await db.transaction("rw", [...db.savedTogether, db.meta], async () => {
-    await storeServerRows(db, rows);
+    const heldBack = await storeServerRows(db, rows);
     if (library) {
       await db.exercises.filter(({ user_id }) => user_id === null).delete();
       await db.table("exercises").bulkPut(library.exercises.map(toLocalRow));
     }
     const current = await db.meta.get("sync");
+    // What was held back is fetched again next time.
+    const complete = Math.min(since, ...heldBack.map(({ row }) => row.rev - 1));
     await db.meta.put({
       key: "sync",
-      rev: Math.max(since, current?.rev ?? 0),
+      rev: Math.max(complete, current?.rev ?? 0),
       library_version: library?.version ?? current?.library_version ?? "",
     });
   });
 }
 
-/** Keeps rows with unsent edits as they are here. The server decides once those arrive. */
-async function storeServerRows(db: LocalDatabase, rows: ServerRow[]) {
-  const edited = await rowsWithUnsentEdits(db);
+/**
+ * Stores what the server has, without hiding what was done here and not sent yet. Where the two
+ * contradict, this device keeps its version whole until the server has answered. Returns the
+ * rows that were held back for that reason.
+ */
+async function storeServerRows(db: LocalDatabase, rows: ServerRow[]): Promise<ServerRow[]> {
+  const unsent = await unsentChanges(db);
+  // The sets of an exercise are only right together.
+  const hasOwnSets = (exerciseId: unknown) =>
+    unsent
+      .get(keyOf("program_exercises", String(exerciseId)))
+      ?.some(({ values }) => "sets_version" in values);
+
+  const heldBack: ServerRow[] = [];
   for (const { table, row } of rows) {
-    if (edited.has(keyOf(table, row.id))) continue;
     const local = await db.table(table).get(row.id);
     if (local && local.rev > row.rev) continue; // An older answer that arrived late.
-    await db.table(table).put(toLocalRow(row));
+    const next = withChanges(toLocalRow(row), unsent.get(keyOf(table, row.id)) ?? []);
+    if (next && !(table === "program_sets" && hasOwnSets(row.program_exercise_id))) {
+      await db.table(table).put(next);
+    } else {
+      heldBack.push({ table, row });
+    }
   }
-  await forgetEqualVersions(db);
+  const waiting = new Set([...unsent.values()].flat().map(({ id }) => id));
+  await forgetEqualVersions(db, (id) => waiting.has(id));
+  return heldBack;
 }
 
-async function rowsWithUnsentEdits(db: LocalDatabase): Promise<Set<string>> {
-  const unsent = await db.outbox.toArray();
-  return new Set(unsent.flatMap(({ changes }) => changes.map(({ table, id }) => keyOf(table, id))));
+/** The row as the server will have it once these changes arrive. Null when they will clash. */
+function withChanges(row: ServerRow["row"], changes: RowChange[]): ServerRow["row"] | null {
+  let next = row;
+  for (const { was, values } of changes) {
+    if (!was || Object.keys(was).some((column) => !isEqual(was[column], next[column]))) return null;
+    next = { ...next, ...values };
+  }
+  return next;
+}
+
+/** What waits for each row, in the order in which it was done. */
+async function unsentChanges(db: LocalDatabase): Promise<Map<string, RowChange[]>> {
+  const operations = await db.outbox.toArray();
+  return Map.groupBy(
+    operations.flatMap(({ changes }) => changes),
+    ({ table, id }) => keyOf(table, id),
+  );
 }
 
 /** Instants (every column ending in `_at`) get one spelling, so that they sort correctly. */

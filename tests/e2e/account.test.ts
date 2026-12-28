@@ -38,7 +38,7 @@ test("signing out never loses changes that are not uploaded", async ({
   await page.getByRole("link", { name: "Back to Today" }).click();
   await pressSignOut(page);
 
-  const question = page.getByRole("alertdialog", { name: "1 change is not uploaded" });
+  const question = page.getByRole("alertdialog", { name: "1 change is only on this device" });
   await question.getByRole("button", { name: "Stay signed in" }).click();
   await expect(page.getByText("1 change saved on this device.")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();

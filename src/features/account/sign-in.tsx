@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { cleanUp, signIn, useAccount } from "@/data/account";
 import { HomeScreenSteps } from "@/features/shell/home-screen-steps";
 import { Button } from "@/ui/button";
-import { TextField } from "@/ui/text-field";
+import { TextField } from "@/ui/field";
 
 export type DemoAccount = { name: string; about: string; email: string; password: string };
 

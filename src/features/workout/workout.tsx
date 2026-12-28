@@ -14,7 +14,8 @@ import {
   type SessionExercise,
 } from "@/data/local/workouts";
 import { loadUnitLabel } from "@/domain/loads";
-import { countSets, describePlan, describeRest } from "@/domain/session";
+import { blocksOf, describePlan, describeRest } from "@/domain/plan";
+import { countSets } from "@/domain/session";
 import { useSignedIn } from "@/features/account/signed-in";
 import { SyncStatus } from "@/features/sync/sync-status";
 import { Button } from "@/ui/button";
@@ -82,6 +83,12 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
   const upNext = useRef<HTMLElement>(null);
   useEffect(() => upNext.current?.scrollIntoView(), []);
 
+  const partnersOf = (exercise: SessionExercise) =>
+    blocksOf(workout.exercises)
+      .find((block) => block.includes(exercise))!
+      .filter((other) => other !== exercise)
+      .map((other) => other.exercise_name);
+
   return (
     <div className="mx-auto max-w-2xl px-5">
       <header className="sticky top-0 z-10 -mx-5 bg-background px-5 pt-[env(safe-area-inset-top)]">
@@ -112,6 +119,7 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
             key={exercise.id}
             ref={index > 0 && index === startAt ? upNext : undefined}
             exercise={exercise}
+            partners={partnersOf(exercise)}
             drafts={drafts}
           />
         ))}
@@ -121,15 +129,15 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
   );
 }
 
-function Exercise({
-  exercise,
-  drafts,
-  ref,
-}: {
+type ExerciseProps = {
   exercise: SessionExercise;
+  /** What it is done in turn with, in a superset. */
+  partners: string[];
   drafts: Drafts;
   ref?: React.Ref<HTMLElement>;
-}) {
+};
+
+function Exercise({ exercise, partners, drafts, ref }: ExerciseProps) {
   const { units } = useSignedIn().profile;
   const plan = describePlan(exercise.sets, exercise.load_type, units);
   const rest = describeRest(exercise.rest_seconds);
@@ -144,6 +152,11 @@ function Exercise({
       <h2 id={headingId} className="text-xl wrap-anywhere">
         {exercise.exercise_name}
       </h2>
+      {partners.length > 0 && (
+        <p className="mt-1 text-sm font-medium wrap-anywhere">
+          Superset with {partners.join(" and ")}
+        </p>
+      )}
       <p className="mt-1 text-sm text-muted-foreground">{rest ? `${plan}, ${rest}` : plan}</p>
       {exercise.notes && <p className="mt-1 text-sm wrap-anywhere">{exercise.notes}</p>}
 

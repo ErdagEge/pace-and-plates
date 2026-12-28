@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { describeLoad, loadNumber, loadUnitLabel, readLoad, readReps, toKg } from "@/domain/loads";
+import {
+  describeLoad,
+  loadNumber,
+  loadUnitLabel,
+  readLoad,
+  readReps,
+  toKg,
+  readRepRange,
+} from "@/domain/loads";
 
 describe("typing a load", () => {
   it.each([
@@ -38,6 +46,28 @@ describe("typing reps", () => {
     expect(readReps("11")).toEqual({ ok: true, value: 11 });
     expect(readReps("0")).toEqual({ ok: true, value: 0 });
     for (const text of ["8.5", "-1", "ten", "1001"]) expect(readReps(text)).toEqual({ ok: false });
+  });
+});
+
+describe("typing a rep range", () => {
+  it("takes one number, two numbers in any order, or none", () => {
+    const range = (rep_min: number | null, rep_max: number | null) => ({
+      ok: true,
+      rep_min,
+      rep_max,
+    });
+    expect(readRepRange("8", "12")).toEqual(range(8, 12));
+    expect(readRepRange("12", "8")).toEqual(range(8, 12));
+    expect(readRepRange("5", "")).toEqual(range(5, 5));
+    expect(readRepRange("", " 5 ")).toEqual(range(5, 5));
+    expect(readRepRange("", "")).toEqual(range(null, null));
+  });
+
+  it("refuses zero and everything that is not a whole number", () => {
+    for (const text of ["0", "8.5", "-3", "eight", "1001"]) {
+      expect(readRepRange(text, "12"), text).toEqual({ ok: false });
+      expect(readRepRange("", text), text).toEqual({ ok: false });
+    }
   });
 });
 

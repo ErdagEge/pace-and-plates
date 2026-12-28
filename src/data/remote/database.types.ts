@@ -103,6 +103,7 @@ export type Database = {
           program_workout_id: string;
           rest_seconds: number | null;
           rev: number;
+          sets_version: string | null;
           superset_group: number | null;
           updated_at: string;
           user_id: string;
@@ -118,6 +119,7 @@ export type Database = {
           program_workout_id: string;
           rest_seconds?: number | null;
           rev?: number;
+          sets_version?: string | null;
           superset_group?: number | null;
           updated_at?: string;
           user_id: string;
@@ -132,6 +134,7 @@ export type Database = {
           program_workout_id?: string;
           rest_seconds?: number | null;
           rev?: number;
+          sets_version?: string | null;
           superset_group?: number | null;
           updated_at?: string;
           user_id?: string;
@@ -146,6 +149,54 @@ export type Database = {
           },
           {
             foreignKeyName: "program_exercises_program_workout_id_user_id_fkey";
+            columns: ["program_workout_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "program_workouts";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      program_schedule: {
+        Row: {
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          program_workout_id: string;
+          rev: number;
+          updated_at: string;
+          user_id: string;
+          valid_from: string;
+          valid_to: string | null;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id: string;
+          program_workout_id: string;
+          rev?: number;
+          updated_at?: string;
+          user_id: string;
+          valid_from: string;
+          valid_to?: string | null;
+          weekday: number;
+        };
+        Update: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          program_workout_id?: string;
+          rev?: number;
+          updated_at?: string;
+          user_id?: string;
+          valid_from?: string;
+          valid_to?: string | null;
+          weekday?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "program_schedule_program_workout_id_user_id_fkey";
             columns: ["program_workout_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "program_workouts";

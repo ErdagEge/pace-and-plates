@@ -6,6 +6,7 @@ import {
   activeWorkouts,
   correctSet,
   discardWorkout,
+  finishedOn,
   finishedWorkouts,
   finishWorkout,
   loadWorkout,
@@ -36,7 +37,23 @@ describe("the plan", () => {
       {
         id: expect.any(String),
         name: "Upper / Lower",
-        workouts: [{ id: workoutId, name: "Upper Body A", exercises: 6, sets: 17 }],
+        workouts: [
+          {
+            id: workoutId,
+            name: "Upper Body A",
+            notes: null,
+            weekdays: [],
+            exercises: [
+              "Incline dumbbell press",
+              "Chest-supported row",
+              "Seated dumbbell shoulder press",
+              "Lat pulldown",
+              "Dumbbell lateral raise",
+              "Push-up",
+            ],
+            sets: 17,
+          },
+        ],
       },
     ]);
   });
@@ -130,27 +147,43 @@ describe("a workout", () => {
 });
 
 describe("the history", () => {
+  const finished = (name: string, started_at: string, local_date: string, time_zone = zone) =>
+    save(db, "test", [
+      insert("sessions", name, {
+        program_workout_id: null,
+        name,
+        status: "completed",
+        started_at,
+        finished_at: started_at,
+        local_date,
+        time_zone,
+        rest_started_at: null,
+        rest_ends_at: null,
+        notes: null,
+      }),
+    ]);
+
   it("shows the newest first, a page at a time", async () => {
     for (const day of ["01", "03", "02"]) {
-      await save(db, "test", [
-        insert("sessions", `session-${day}`, {
-          program_workout_id: null,
-          name: `Day ${day}`,
-          status: "completed",
-          started_at: `2026-12-${day}T17:00:00.000Z`,
-          finished_at: `2026-12-${day}T18:00:00.000Z`,
-          local_date: `2026-12-${day}`,
-          time_zone: zone,
-          rest_started_at: null,
-          rest_ends_at: null,
-          notes: null,
-        }),
-      ]);
+      await finished(`Day ${day}`, `2026-12-${day}T17:00:00.000Z`, `2026-12-${day}`);
     }
     const page = await finishedWorkouts(db, 2);
     expect(page.workouts.map(({ name }) => name)).toEqual(["Day 03", "Day 02"]);
     expect(page.hasMore).toBe(true);
     expect((await finishedWorkouts(db, 3)).hasMore).toBe(false);
+  });
+
+  it("knows what was done on a day, wherever that was", async () => {
+    await finished("Late in Brussels", "2026-12-28T22:30:00.000Z", "2026-12-28");
+    await finished("Past midnight", "2026-12-28T23:30:00.000Z", "2026-12-29");
+    await finished("Hawaii", "2026-12-29T08:00:00.000Z", "2026-12-28", "Pacific/Honolulu");
+    await finished("Samoa", "2026-12-27T10:30:00.000Z", "2026-12-28", "Pacific/Apia");
+    await finished("The day before", "2026-12-27T17:00:00.000Z", "2026-12-27");
+    await startWorkout(db, workoutId, zone);
+    const on = async (date: string) => (await finishedOn(db, date)).map(({ name }) => name);
+    expect(await on("2026-12-28")).toEqual(["Hawaii", "Late in Brussels", "Samoa"]);
+    expect(await on("2026-12-29")).toEqual(["Past midnight"]);
+    expect(await on("2026-12-30")).toEqual([]);
   });
 });
 

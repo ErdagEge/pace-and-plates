@@ -1,12 +1,9 @@
 import type { NewValues } from "../src/data/local/rows.ts";
 import type { Operation, RowChange, SyncedTable } from "../src/data/sync/protocol.ts";
-import {
-  completeSet,
-  finishSession,
-  planWorkout,
-  startSession,
-  type PlannedWorkout,
-} from "../src/domain/session.ts";
+import type { Weekday } from "../src/domain/calendar.ts";
+import type { LoadType } from "../src/domain/loads.ts";
+import { planWorkout, supersetNumbers, type PlannedWorkout } from "../src/domain/plan.ts";
+import { completeSet, finishSession, startSession } from "../src/domain/session.ts";
 
 /** Invented training for the demo accounts and the automated tests. */
 
@@ -15,11 +12,23 @@ type SetPlan = {
   reps: [number, number];
   loadKg?: number;
   kind?: "warmup" | "working";
+  /** Reps in reserve. */
+  rir?: number;
 };
-type ExercisePlan = { exercise: string; restSeconds: number; sets: SetPlan[] };
-type WorkoutPlan = { name: string; exercises: ExercisePlan[] };
+type ExercisePlan = {
+  exercise: string;
+  restSeconds: number;
+  notes?: string;
+  sets: SetPlan[];
+};
+type WorkoutPlan = {
+  name: string;
+  weekdays?: Weekday[];
+  /** A list inside the list is a superset. */
+  exercises: (ExercisePlan | ExercisePlan[])[];
+};
 export type ProgramPlan = { name: string; workouts: WorkoutPlan[] };
-type Library = Parameters<typeof planWorkout>[1]["library"];
+type Library = { id: string; name: string; load_type: LoadType }[];
 
 export const UPPER_BODY_A: WorkoutPlan = {
   name: "Upper Body A",
@@ -27,7 +36,8 @@ export const UPPER_BODY_A: WorkoutPlan = {
     {
       exercise: "Incline dumbbell press",
       restSeconds: 120,
-      sets: [{ count: 3, reps: [8, 12], loadKg: 24 }],
+      notes: "Bench at 30 degrees.",
+      sets: [{ count: 3, reps: [8, 12], loadKg: 24, rir: 2 }],
     },
     {
       exercise: "Chest-supported row",
@@ -44,16 +54,18 @@ export const UPPER_BODY_A: WorkoutPlan = {
       restSeconds: 90,
       sets: [{ count: 3, reps: [10, 12], loadKg: 52.5 }],
     },
-    {
-      exercise: "Dumbbell lateral raise",
-      restSeconds: 60,
-      sets: [{ count: 3, reps: [12, 15], loadKg: 8 }],
-    },
-    { exercise: "Push-up", restSeconds: 60, sets: [{ count: 2, reps: [10, 20] }] },
+    [
+      {
+        exercise: "Dumbbell lateral raise",
+        restSeconds: 60,
+        sets: [{ count: 3, reps: [12, 15], loadKg: 8 }],
+      },
+      { exercise: "Push-up", restSeconds: 60, sets: [{ count: 2, reps: [10, 20] }] },
+    ],
   ],
 };
 
-const LOWER_BODY_A: WorkoutPlan = {
+export const LOWER_BODY_A: WorkoutPlan = {
   name: "Lower Body A",
   exercises: [
     {
@@ -98,8 +110,12 @@ const newRow = <T extends SyncedTable>(
   id: string = crypto.randomUUID(),
 ): RowChange => ({ table, id, base_rev: null, values });
 
-/** The one upload that saves a program. */
-export function programOperation(plan: ProgramPlan, library: Library): Operation {
+/** The one upload that saves a program. Its weekdays count from `validFrom` on. */
+export function programOperation(
+  plan: ProgramPlan,
+  library: Library,
+  validFrom = "2026-01-05",
+): Operation {
   const program = newRow("programs", { name: plan.name, notes: null });
   const changes = [program];
 
@@ -111,17 +127,30 @@ export function programOperation(plan: ProgramPlan, library: Library): Operation
       notes: null,
     });
     changes.push(workout);
+    for (const weekday of workoutPlan.weekdays ?? []) {
+      changes.push(
+        newRow("program_schedule", {
+          program_workout_id: workout.id,
+          weekday,
+          valid_from: validFrom,
+          valid_to: null,
+        }),
+      );
+    }
 
-    workoutPlan.exercises.forEach((exercisePlan, position) => {
+    const blocks = workoutPlan.exercises.map((block) => [block].flat());
+    const supersets = supersetNumbers(blocks);
+    blocks.flat().forEach((exercisePlan, position) => {
       const builtIn = library.find(({ name }) => name === exercisePlan.exercise);
       if (!builtIn) throw new Error(`"${exercisePlan.exercise}" is not in the exercise library`);
       const exercise = newRow("program_exercises", {
         program_workout_id: workout.id,
         exercise_id: builtIn.id,
         position,
-        superset_group: null,
+        superset_group: supersets[position]!,
         rest_seconds: exercisePlan.restSeconds,
-        notes: null,
+        notes: exercisePlan.notes ?? null,
+        sets_version: null,
       });
       changes.push(exercise);
 
@@ -135,8 +164,8 @@ export function programOperation(plan: ProgramPlan, library: Library): Operation
             rep_min: set.reps[0],
             rep_max: set.reps[1],
             target_load_kg: set.loadKg ?? null,
-            effort_type: null,
-            effort_target: null,
+            effort_type: set.rir === undefined ? null : "rir",
+            effort_target: set.rir ?? null,
           }),
         );
       });
@@ -157,7 +186,16 @@ export function plannedWorkouts({ changes }: Operation, library: Library): Plann
     const exercises = rowsOf("program_exercises").filter(
       ({ program_workout_id }) => program_workout_id === workout.id,
     );
-    return planWorkout(workout, { exercises, sets: rowsOf("program_sets"), library });
+    return planWorkout(
+      workout,
+      exercises.map((row) => ({
+        ...row,
+        exercise: library.find(({ id }) => id === row.exercise_id)!,
+        sets: rowsOf("program_sets").filter(
+          ({ program_exercise_id }) => program_exercise_id === row.id,
+        ),
+      })),
+    );
   });
 }
 

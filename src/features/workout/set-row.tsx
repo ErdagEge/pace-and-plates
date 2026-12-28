@@ -18,7 +18,7 @@ import {
   type SessionExercise,
 } from "@/data/local/workouts";
 import { loadNumber, loadUnitLabel, readLoad, readReps, type Typed } from "@/domain/loads";
-import { describeReps } from "@/domain/session";
+import { describeReps } from "@/domain/plan";
 import { useSignedIn } from "@/features/account/signed-in";
 import { cn } from "@/ui/cn";
 import { SetNumber, setLabel } from "./set-number";

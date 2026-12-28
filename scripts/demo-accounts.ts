@@ -1,12 +1,14 @@
 import { DEMO_ACCOUNTS } from "../fixtures/demo-accounts.ts";
 import { adminClient, createAccount, deleteAccount } from "../fixtures/local-supabase.ts";
 import {
+  LOWER_BODY_A,
   pastWorkoutOperation,
   plannedWorkouts,
   programOperation,
-  UPPER_LOWER,
+  UPPER_BODY_A,
 } from "../fixtures/programs.ts";
 import type { Json } from "../src/data/remote/database.types.ts";
+import { addDays, localDateOf, weekdayOf } from "../src/domain/calendar.ts";
 import type { LoadType } from "../src/domain/loads.ts";
 
 /**
@@ -30,35 +32,40 @@ const exercises = await robin.client.from("exercises").select("id, name, load_ty
 if (exercises.error) throw exercises.error;
 const library = exercises.data.map((row) => ({ ...row, load_type: row.load_type as LoadType }));
 
-const program = programOperation(UPPER_LOWER, library);
+// Robin always has something planned today, so the weekdays depend on the day of creation.
+const today = localDateOf(new Date(), "Europe/Brussels");
+const weekdayIn = (days: number) => weekdayOf(addDays(today, days));
+const plan = {
+  name: "Upper / Lower",
+  workouts: [
+    { ...UPPER_BODY_A, weekdays: [weekdayIn(0), weekdayIn(3)] },
+    { ...LOWER_BODY_A, weekdays: [weekdayIn(1), weekdayIn(4)] },
+  ],
+};
+const program = programOperation(plan, library, addDays(today, -21));
 const [upper, lower] = plannedWorkouts(program, library);
 
-const eveningDaysAgo = (days: number) => {
-  const day = new Date();
-  day.setUTCDate(day.getUTCDate() - days);
-  day.setUTCHours(17, 5, 0, 0);
-  return day;
-};
+const eveningDaysAgo = (days: number) => new Date(`${addDays(today, -days)}T17:05:00Z`);
 
 const operations = [
   program,
   pastWorkoutOperation(upper!, {
-    startedAt: eveningDaysAgo(10),
+    startedAt: eveningDaysAgo(7),
     minutes: 58,
     reps: [10, 9, 8, 12, 11, 10, 10, 9, 8, 12, 11, 10, 15, 14, 12, 18, 15],
   }),
   pastWorkoutOperation(lower!, {
-    startedAt: eveningDaysAgo(7),
+    startedAt: eveningDaysAgo(6),
     minutes: 64,
     reps: [5, 5, 8, 7, 6, 10, 9, 8, 12, 12, 10, 14, 12, 11, 15, 15, 13],
   }),
   pastWorkoutOperation(upper!, {
-    startedAt: eveningDaysAgo(5),
+    startedAt: eveningDaysAgo(4),
     minutes: 55,
     reps: [10, 10, 8, 12, 12, 10, 11, 9, 9, 12, 12, 10, 15, 15, 13, 20, 16],
   }),
   pastWorkoutOperation(lower!, {
-    startedAt: eveningDaysAgo(2),
+    startedAt: eveningDaysAgo(3),
     minutes: 49,
     reps: [5, 5, 8, 8, 6, 10, 10, 8, 12, 12, 11, 15, 12, 12, 15],
   }),
