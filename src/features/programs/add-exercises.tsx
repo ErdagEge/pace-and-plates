@@ -77,7 +77,7 @@ function AddExercises({ workout, library }: AddExercisesProps) {
           newExercise={`/training/exercise/edit?for=${workout.id}`}
         >
           {(exercise) => (
-            <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 hover:bg-accent has-checked:bg-accent">
+            <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 select-none hover:bg-accent has-checked:bg-accent">
               <ExerciseName
                 exercise={exercise}
                 note={planned.has(exercise.id) ? "Already in this workout" : undefined}

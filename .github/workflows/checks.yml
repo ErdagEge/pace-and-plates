@@ -48,7 +48,11 @@ jobs:
         run: npm run db:types && git diff --exit-code
 
   browser:
-    name: Browser tests
+    name: Browser tests (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [phone-360, phone-390, desktop, iphone]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -58,14 +62,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.project == 'iphone' && 'webkit' || 'chromium' }}
       - run: npm run db:start
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project ${{ matrix.project }}
       # Anyone can download this. It only contains invented people.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-test-report
+          name: browser-test-report-${{ matrix.project }}
           path: playwright-report
           retention-days: 7
 

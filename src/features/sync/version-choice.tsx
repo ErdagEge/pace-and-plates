@@ -15,7 +15,7 @@ export function VersionChoice({ id, question, own, other }: VersionChoiceProps) 
         {versions.map(({ keep, device, content }) => (
           <label
             key={keep}
-            className="min-w-0 cursor-pointer rounded-2xl border-2 border-input bg-card p-4 has-checked:border-primary has-checked:bg-accent"
+            className="min-w-0 cursor-pointer rounded-2xl border-2 border-input bg-card p-4 select-none has-checked:border-primary has-checked:bg-accent"
           >
             <span className="mb-2 flex items-center justify-between gap-2 text-sm">
               {device}
