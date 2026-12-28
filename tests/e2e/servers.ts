@@ -67,9 +67,12 @@ async function standInFor(realServer: string, changes?: Changes) {
     if (isLost("answers")) return response.destroy();
 
     const isText = /^text\/|javascript/.test(answer.headers.get("content-type") ?? "");
-    const kept = [...answer.headers].filter(
-      ([name]) => !["content-encoding", "content-length", "transfer-encoding"].includes(name),
-    );
+    const kept = [...answer.headers]
+      .filter(
+        ([name]) => !["content-encoding", "content-length", "transfer-encoding"].includes(name),
+      )
+      // The security rules of a page name the database it may talk to.
+      .map(([name, value]) => [name, changes?.toBrowser(value, path) ?? value]);
     response.writeHead(answer.status, Object.fromEntries(kept));
     response.end(changes && isText ? changes.toBrowser(received.toString(), path) : received);
   }

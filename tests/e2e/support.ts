@@ -28,7 +28,7 @@ async function withServers(provide: (servers: Servers) => Promise<void>, { proje
  * Anything the browser complains about fails the test, even when the screen looks right.
  * Only failed requests are left out. What the app makes of them is on the screen.
  */
-async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
+export async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
   const complaints: string[] = [];
   const note = (text: string) => {
     const failed = text.startsWith("Failed to load resource:");
@@ -106,6 +106,13 @@ export async function signOut(page: Page) {
 export async function pressSignOut(page: Page) {
   await page.getByRole("link", { name: "Profile" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
+}
+
+/** From here on the app opens without its server. */
+export async function appIsOnDevice(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state))
+    .toBe("activated");
 }
 
 /** One set on the workout screen. */

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Servers } from "./servers";
 import {
+  appIsOnDevice,
   expect,
   expectUsable,
   savedOnServer,
@@ -11,13 +12,6 @@ import {
 } from "./support";
 
 const PRESS = "Incline dumbbell press";
-
-/** From here on the app opens without its server. */
-async function appIsOnDevice(page: Page) {
-  await expect
-    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state))
-    .toBe("activated");
-}
 
 /**
  * Playwright can tell a browser that it has no connection. WebKit then fails every request before

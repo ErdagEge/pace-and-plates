@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   appleWebApp: { title: "Pace & Plates" },
   // Otherwise iPhones turn sets and reps into phone numbers.
   formatDetection: { telephone: false },
+  // The service worker makes sure that all of its pages belong to the same version.
+  other: { version: process.env.APP_VERSION! },
 };
 
 export const viewport: Viewport = {

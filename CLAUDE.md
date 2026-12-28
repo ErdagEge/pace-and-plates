@@ -17,6 +17,8 @@ The installed Next.js version comes with its own documentation in `node_modules/
 
 - The repository is public. Use invented data only, and keep keys, email addresses and real training out of code, tests, screenshots and CI.
 - Ask Ege before anything that costs money, puts something online, contacts a person or destroys data.
+- Merging into `main` puts a version online, so only Ege merges. Follow [Releases](docs/architecture.md#releases) first.
+- The online database is for Ege's real training. Look at a person's rows there only when Ege asks, and never copy them anywhere. Test there with a temporary account, and delete it afterwards.
 - Build only what the current phase needs. Hide what is not finished.
 - Report checks that did not run as not run.
 
@@ -26,3 +28,4 @@ The installed Next.js version comes with its own documentation in `node_modules/
 - Set `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` before `npm run db:start`. The network settings block the default image registries.
 - Node 24 is in `/opt/node24/bin`. The default `node` is older.
 - Chromium is installed for the pinned Playwright version. Do not install browsers. WebKit runs only on GitHub.
+- `npm run test:live` needs `NODE_USE_ENV_PROXY=1`, and network access to the addresses of the app and its database.
