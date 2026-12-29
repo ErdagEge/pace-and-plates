@@ -14,6 +14,8 @@ import type { ServerRow } from "@/data/sync/protocol";
 import { syncOnce } from "@/data/sync/sync";
 import { agreeableRemote, firstDownload, newDevice, signal } from "./support";
 
+const today = "2026-12-28";
+
 let db: LocalDatabase;
 let workoutId: string;
 let setId: string;
@@ -83,7 +85,10 @@ describe("the same set on two devices", () => {
   });
 
   it("uploads the version from here when that one is chosen, and only once", async () => {
-    await Promise.all([chooseVersion(db, setId, "own"), chooseVersion(db, setId, "own")]);
+    await Promise.all([
+      chooseVersion(db, setId, "own", today),
+      chooseVersion(db, setId, "own", today),
+    ]);
     expect(await savedSet()).toMatchObject({ load_kg: 26, reps: 10 });
     expect(await queue()).toMatchObject([
       { changes: [{ id: setId, base_rev: 5000, values: { load_kg: 26, reps: 10 } }] },
@@ -95,14 +100,14 @@ describe("the same set on two devices", () => {
   });
 
   it("uploads nothing when the other version is chosen", async () => {
-    await chooseVersion(db, setId, "other");
+    await chooseVersion(db, setId, "other", today);
     expect(await savedSet()).toMatchObject({ load_kg: 24, reps: 11 });
     expect(await openChoices(db)).toEqual([]);
     expect(await db.countUnsent()).toBe(0);
   });
 
   it("asks again when yet another change got in between", async () => {
-    await chooseVersion(db, setId, "own");
+    await chooseVersion(db, setId, "own", today);
     await syncAfter("session_sets", setId, theirs(25, 8));
     expect(await savedSet()).toMatchObject({ load_kg: 25, reps: 8 });
     expect(await ownVersion()).toMatchObject({ load_kg: 26, reps: 10 });
@@ -141,7 +146,7 @@ it("asks when a set was unticked here and corrected there", async () => {
   await syncAfter("session_sets", setId, theirs(24, 12));
   expect(await ownVersion()).toMatchObject({ status: "planned", reps: 11 });
 
-  await chooseVersion(db, setId, "own");
+  await chooseVersion(db, setId, "own", today);
   expect(await savedSet()).toMatchObject({ status: "planned", completed_at: null, reps: 11 });
 });
 
@@ -152,7 +157,7 @@ describe("a workout that ended on two devices", () => {
     expect((await loadWorkout(db, workoutId))!.status).toBe("completed");
     expect(await ownVersion()).toMatchObject({ status: "discarded" });
 
-    await chooseVersion(db, workoutId, "own");
+    await chooseVersion(db, workoutId, "own", today);
     expect((await loadWorkout(db, workoutId))!.status).toBe("discarded");
   });
 

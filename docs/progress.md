@@ -1,32 +1,27 @@
 # Progress
 
-**Current phase:** Phase 1. Steps 1 and 2 of 6 are finished. The app is being put online, so that Ege can try it on the iPhone.
+**Current phase:** Phase 1. Steps 1 to 3 of 6 are finished. Steps 1 and 2 are online since 28 December 2026. Step 3 is not online yet.
 
-**Next task:** Put it online. Ege said yes on 28 December 2026, and both free accounts are connected to Claude. The database is online in Frankfurt, with the same structure and access rules as the tested one. What is left, in this order:
-
-1. Ege connects GitHub to the Vercel account, and gives the Vercel team a neutral name, because the public repository shows it with every release. Ege also switches sign-ups off in the Supabase dashboard, creates their own login there, and merges the pull request with the security headers. The connectors have no tool for the first four.
-2. The agent creates the website with the two settings, for production only, and lets Vercel build `main`. The steps are in [Releases](architecture.md#releases).
-3. The agent checks from outside that sign-ups are off, runs the live check with two temporary accounts and deletes them.
-4. Ege opens the app on the iPhone and adds it to the Home Screen.
-
-Afterwards continue with [step 3](plan.md#step-3-your-programs).
+**Next task:** Ege decides whether step 3 goes online. The order is in [Releases](architecture.md#releases), and the database changes first. Then comes [step 4](plan.md#step-4-fast-between-sets).
 
 ## What works today
 
-Signing in and out, Today, starting a planned workout, logging, undoing and correcting sets, half-typed values that survive a refresh, resuming, finishing or discarding, and the history.
+**Training.** Today shows what is planned and starts it. Any other workout can be started as well. Logging, undoing and correcting sets, resuming, finishing or discarding, and the history.
 
-All of this works without a connection, too. The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. When two devices changed the same set or workout, both versions are shown and one is chosen. The app can be added to the Home Screen, and a new version starts only between workouts.
+**Programs.** Workouts with weekdays, and exercises in any order with sets, rep ranges, target loads, RPE or RIR, rest, supersets and notes. The library has 173 exercises with search and filters, and takes your own. Changing a program leaves finished workouts as they were, and past weeks keep the weekdays they had.
 
-The app only runs on a developer's computer so far. Its database is online, but the app is not, so it has not been on a phone.
+**Without a connection.** The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. What was typed and not saved survives a refresh, in a workout as well as in a form. When two devices changed the same program, what fits together is combined. Where they contradict each other, both versions are shown and one is chosen. A new version of the app starts only between workouts.
+
+**Online:** steps 1 and 2. Only Ege has an account there, and sign-ups are off. On Ege's iPhone the app opens from the Home Screen, also without a connection.
 
 ## Phase 1 tasks
 
 | Brief task | Status | Finished in |
 | --- | --- | --- |
 | 1.1 Foundation | Partly. Database, sign-in, Today, navigation, demo accounts, app icon and offline start work. Missing: changing units and time zone | Step 5 |
-| 1.2 Training plans | Started. The tables and 11 built-in exercises exist, and programs can be shown and started. They cannot be edited in the app | Step 3 |
+| 1.2 Training plans | Finished, not online yet | Step 3 |
 | 1.3 Live logging | Partly. Prefilled values, completing and undoing sets, bodyweight and per-hand loads work. Missing: previous result, adding and skipping sets, blank workouts, rest timer | Step 4 |
-| 1.4 Durability | Finished for everything that exists. The rest timer and the program editor get the same treatment when they arrive | Step 2 |
+| 1.4 Durability | Finished for everything that exists, the program editor included. The rest timer gets the same treatment when it arrives | Step 2 |
 | 1.5 History | Partly. Finishing, resuming, discarding and the history work. Missing: correcting a finished workout, activities, weight, weekly overview | Step 5 |
 | 1.6 Field test | Not started | Step 6 |
 | Data export (engineering baseline) | Not started | Step 5 |
@@ -34,6 +29,37 @@ The app only runs on a developer's computer so far. Its database is online, but 
 ## Checks run
 
 GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
+
+**Step 3, 28 December 2026.** On this machine. Nothing of it is online.
+
+| Check | Result |
+| --- | --- |
+| Build a program, train it, change it: the finished workout stays as it was. A new weekday counts from the day it was chosen, and past weeks keep the old one | Passed |
+| Two devices edit one exercise: what fits is combined, and the rest is asked about | Passed |
+| A form that was left is still filled in, exercises change places with the keyboard too, and a program is made and trained with the servers switched off | Passed |
+| Everything from steps 1 and 2 again on the new code: 43 browser tests at each of the three sizes, 114 database tests, 130 unit tests | Passed |
+| The same 43 browser tests in WebKit, the engine behind Safari, on GitHub | 42 passed. One only runs in Chromium |
+| New, on every push: the version online is replaced by the new one in the middle of a workout. Unsent sets, half-typed values, an open question and everything saved earlier are still there | Passed. On GitHub the phone runs WebKit |
+| By hand: three devices edit one workout at random, with lost answers in between | Passed, 210 of 210. Earlier rounds had found a mistake in the sync, which is corrected and has a test of its own |
+| By hand: the tests notice broken rules. Seven in the sync, four in a change of the database, three ways to lose something on the phone during an update | Passed, 14 of 14. One needed a stricter test first |
+| By hand: a longer rehearsal of the release. It is taken back and published again, one of two tabs updates, and an old phone works next to a new laptop | Passed. It found the error page listed under known issues |
+| By hand: the 32 browser tests of the version online, with the new database | Passed at 390 px |
+| By hand: after the upgrade the demo accounts have the same 151 rows as before, and the database is built exactly like a new one | Passed |
+
+**Not run:** logging a workout and filling in the new forms on a real iPhone, with its on-screen keyboard. A screen reader. The setup steps on Windows or a Mac.
+
+**Online, 28 December 2026.** On the real app and the real database, with two temporary accounts that were deleted afterwards.
+
+| Check | Result |
+| --- | --- |
+| The live check: sign-ups are off, the security headers arrive, a workout gets through a lost connection, and only its owner can see it | Passed, 4 of 4 |
+| By hand: a visitor can read none of the 10 tables. Another person cannot see, download or change anything, or add to it | Passed |
+| By hand: the app opens without signing in to Vercel, search engines are told to stay out, and signing out leaves nothing on the device | Passed |
+| By hand: deleting the temporary accounts removed everything they had saved | Passed |
+
+**On Ege's iPhone, 28 December 2026.** Adding the app to the Home Screen, signing in there and opening it in airplane mode worked without problems.
+
+**Not run:** an update from one online version to the next, because there has only been one.
 
 **Preparing to go online, 28 December 2026.**
 
@@ -50,8 +76,6 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: the online database after the four migrations. All nine lines of the comparison are the same as in the tested one, and Supabase's own check gives no warnings | Passed |
 | By hand, in the online database: two temporary people cannot see, change or add to each other's records, and a visitor sees nothing. The test was undone at the end | Passed |
 
-**Not run:** anything on the real Vercel, and the app together with the online database.
-
 **Step 2, 27 December 2026.**
 
 | Check | Result |
@@ -67,8 +91,6 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: Chromium accepts the app as installable, and all icons are there | Passed |
 | By hand: closing the app and opening it again at once while a new version waits, 234 times | It opened every time |
 | By hand: the README steps from a fresh copy, also going from the production version back to development | Passed on Linux |
-
-**Not run:** anything on a real iPhone or in the real Safari, such as adding the app to the Home Screen, the icon there, what iOS keeps when it closes the app, and the on-screen keyboard. Also not run: a screen reader, and the setup steps on Windows or a Mac.
 
 **Step 1, 27 December 2026.** From a fresh copy of the repository with an empty database.
 
@@ -103,6 +125,10 @@ The starting decisions are in the [plan](plan.md#choices-the-brief-leaves-open).
 | 28 Dec 2026 | Ege: put the app online now, with free Supabase and Vercel accounts |
 | 28 Dec 2026 | Only `main` goes online. There are no preview versions, because they would work with real data |
 | 28 Dec 2026 | The online database changes before the app, and only in ways the version already on the phone can live with |
+| 28 Dec 2026 | When two devices change a program, only values that contradict each other are asked about. For the order, supersets and weekdays the last change counts |
+| 28 Dec 2026 | New weekdays count from the day they are chosen. Days that are over keep their plan |
+| 28 Dec 2026 | Adding, moving, joining and removing exercises saves at once. Forms have a "Save" button and keep what was typed until then |
+| 28 Dec 2026 | Every push checks the update from the version that is online |
 
 ## Changes to the brief from Ege
 
@@ -110,11 +136,13 @@ None yet.
 
 ## Owner feedback
 
-None yet.
+- 28 December 2026: no problems on the iPhone. Step 3 can start.
 
 ## Known issues
 
-- **A new account has nothing to do yet.** It says that workouts will appear, but building a program comes in step 3 and blank workouts in step 4. That goes for Ege's own account online, too, unless the agent enters a program into it. On a developer's computer, use the demo account Robin.
+- **An error page in the version that is online.** In Chrome 150 and later, leaving a workout can end on an error page, if the workout was opened after its first exercise was done. Nothing is lost, and a refresh helps. [Safari does not have what causes it](https://caniuse.com/mdn-api_element_scrollintoview_returns_promise). Corrected in step 3.
+- **Without a program there is nothing to start.** A new account builds one first. Online that works once step 3 is there, and blank workouts come in step 4.
+- **Exercises held for a time and exercises with bands are missing.** A set has reps and a load in kilograms, which does not describe a plank or a band. The brief does not ask for them.
 - **The very first visit needs a connection.** The app has to reach the device once. That takes a moment after the page is visible.
 - **A choice between two versions waits on one device only.** It appears on the device whose change arrived second, and is not visible on the other one.
 - **No way to reset a forgotten password.** It needs an email provider, which the plan has before Phase 4. Until then only an administrator can set a new one.

@@ -1,57 +1,32 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { ProgramSummary, WorkoutSummary } from "@/data/local/programs";
-import { startWorkout } from "@/data/local/workouts";
-import { useSignedIn } from "@/features/account/signed-in";
-import { Button } from "@/ui/button";
+import Link from "next/link";
+import type { WorkoutSummary } from "@/data/local/programs";
+import { WorkoutFacts } from "@/features/programs/workout-facts";
+import { StartButton } from "./start-workout";
 
-const count = (amount: number, one: string) => `${amount} ${amount === 1 ? one : `${one}s`}`;
-
-/** The workouts of one program. Starting is hidden while another workout is active. */
-export function WorkoutList({ program, canStart }: { program: ProgramSummary; canStart: boolean }) {
+/** Planned workouts to look at and to start. Starting is hidden while one is in progress. */
+export function WorkoutList({
+  workouts,
+  canStart,
+}: {
+  workouts: WorkoutSummary[];
+  canStart: boolean;
+}) {
   return (
     <ul className="divide-y divide-border border-y border-border">
-      {program.workouts.map((workout) => (
-        <li key={workout.id} className="flex items-center gap-4 py-4">
-          <div className="min-w-0 flex-1">
+      {workouts.map((workout) => (
+        <li key={workout.id} className="flex items-center gap-4">
+          <Link
+            href={`/training/plan?id=${workout.id}`}
+            className="min-w-0 flex-1 py-4 hover:underline"
+          >
             <h3 className="text-xl wrap-anywhere">{workout.name}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {count(workout.exercises, "exercise")}, {count(workout.sets, "set")}
-            </p>
-          </div>
-          {canStart && <StartButton workout={workout} />}
+            <WorkoutFacts workout={workout} />
+          </Link>
+          {canStart && workout.exercises.length > 0 && <StartButton workout={workout} />}
         </li>
       ))}
     </ul>
-  );
-}
-
-function StartButton({ workout }: { workout: WorkoutSummary }) {
-  const { db, timeZone } = useSignedIn();
-  const router = useRouter();
-  const [state, setState] = useState<"ready" | "starting" | "failed">("ready");
-
-  async function start() {
-    setState("starting");
-    try {
-      router.push(`/workout?id=${await startWorkout(db, workout.id, timeZone)}`);
-    } catch {
-      setState("failed");
-    }
-  }
-
-  return (
-    <div className="text-right">
-      <Button disabled={state === "starting"} onClick={() => void start()}>
-        Start<span className="sr-only"> {workout.name}</span>
-      </Button>
-      {state === "failed" && (
-        <p role="alert" className="mt-1 text-sm text-destructive">
-          Not started. Try again.
-        </p>
-      )}
-    </div>
   );
 }

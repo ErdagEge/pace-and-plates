@@ -7,22 +7,23 @@ export type Servers = Awaited<ReturnType<typeof startServers>>;
 
 /**
  * The app and the database as one device reaches them, at addresses that only this device uses.
- * A test can switch them off without disturbing anyone else.
+ * A test can switch them off without disturbing anyone else. `nextApp` is a second build of the app
+ * that replaces the first one. Without it, a new version is the same build under another name.
  */
-export async function startServers(app: string) {
+export async function startServers(app: string, nextApp?: string) {
   const { url: databaseUrl } = localSupabase();
-  const database = await standInFor(databaseUrl);
+  const database = await standInFor(() => databaseUrl);
 
   const worker = await (await fetch(`${app}/sw.js`)).text();
   const oldBuild = /"version":"([^"]+)"/.exec(worker)![1]!;
   const newBuild = [...oldBuild].reverse().join("");
   let hasNewVersion = false;
 
-  const pages = await standInFor(app, {
+  const pages = await standInFor(() => (hasNewVersion && nextApp ? nextApp : app), {
     toServer: (path) => path.replace(newBuild, oldBuild),
     toBrowser(text, path) {
       const connected = text.replaceAll(databaseUrl, database.url);
-      if (!hasNewVersion || path.startsWith("/_next/static/")) return connected;
+      if (!hasNewVersion || nextApp || path.startsWith("/_next/static/")) return connected;
       return connected
         .replaceAll(oldBuild, newBuild)
         .replaceAll(/Pace (&|&amp;|\\u0026) Plates/g, "$& 2");
@@ -34,7 +35,7 @@ export async function startServers(app: string) {
     database,
     switchOn: () => Promise.all([pages.switchOn(), database.switchOn()]),
     switchOff: () => Promise.all([pages.switchOff(), database.switchOff()]),
-    /** From now on the pages belong to another build. Their titles end in "2". */
+    /** From now on the pages belong to another build. Without `nextApp` their titles end in "2". */
     publishNewVersion: () => void (hasNewVersion = true),
   };
 }
@@ -45,7 +46,7 @@ type Changes = {
 };
 
 /** Passes everything on to the real server, until a test interferes. */
-async function standInFor(realServer: string, changes?: Changes) {
+async function standInFor(realServer: () => string, changes?: Changes) {
   let lost: { what: "requests" | "answers"; path: string } | null = null;
 
   async function pass(request: IncomingMessage, response: ServerResponse) {
@@ -57,7 +58,7 @@ async function standInFor(realServer: string, changes?: Changes) {
     const headers = new Headers(request.headers as Record<string, string>);
     for (const name of ["host", "connection"]) headers.delete(name);
     const sent = await buffer(request);
-    const answer = await fetch(realServer + (changes?.toServer(path) ?? path), {
+    const answer = await fetch(realServer() + (changes?.toServer(path) ?? path), {
       method: request.method,
       headers,
       body: sent.length > 0 ? sent : null,

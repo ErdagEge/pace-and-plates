@@ -1,25 +1,46 @@
 import type { RowChange } from "@/data/sync/protocol";
+import type { LocalDate } from "@/domain/calendar";
 import type { LocalDatabase, OwnVersion } from "./database";
-import type { Rows } from "./rows";
-import { save, update } from "./save";
+import { deleteOwnExercise } from "./library";
+import {
+  deleteProgram,
+  deleteWorkout,
+  editExercise,
+  isSamePlan,
+  removeExercise,
+  setsOf,
+} from "./programs";
+import { PLAN_COLUMNS, type PlanTable, type Rows } from "./rows";
+import { edit, isEqual, save, update } from "./save";
 import { loadWorkout, type SessionDetail } from "./workouts";
 
 /**
- * Two devices changed the same set or workout, and another one reached the server first. Its
- * version counts and is on the screen. This device keeps its own aside until the person chooses.
+ * Two devices changed the same thing, and another one reached the server first. Its version
+ * counts and is on the screen. This device keeps its own aside until the person chooses.
  */
 
-/** Keeps rows the way they are here, with everything that was done to them since. */
+/** Keeps things the way they are here, with everything that was done to them since. */
 export async function setAside(db: LocalDatabase, changes: RowChange[]) {
-  for (const { table, id } of changes) {
-    const row = await db.table(table).get(id);
-    if (row) await db.own_versions.put({ id, table, row });
+  for (const { table, id, was } of changes) {
+    if (was && Object.keys(was).length === 0) continue; // Nobody has to be asked about it.
+    if (table === "program_sets") continue; // Sets are kept with their exercise.
+    if (await db.own_versions.get(id)) continue; // An earlier edit in the queue clashed as well.
+    const version = await versionOf(db, table, id);
+    if (version) await db.own_versions.put(version);
   }
+}
+
+/** How something looks on this device now. */
+async function versionOf<T extends OwnVersion["table"]>(db: LocalDatabase, table: T, id: string) {
+  const row = await db.table(table).get(id);
+  if (!row) return null;
+  const sets = table === "program_exercises" ? await setsOf(db, id) : undefined;
+  return { id, table, row, ...(sets && { sets }) } as Extract<OwnVersion, { table: T }>;
 }
 
 const SET_BY_SERVER = ["id", "user_id", "rev", "created_at", "updated_at"];
 
-/** The values that make this device's version different. */
+/** The values that make this device's version of a recorded workout or set different. */
 async function differencesOf(db: LocalDatabase, { table, id, row }: OwnVersion) {
   const other = (await db.table(table).get(id)) ?? {};
   return Object.entries(row)
@@ -27,10 +48,19 @@ async function differencesOf(db: LocalDatabase, { table, id, row }: OwnVersion) 
     .map(([column, own]) => ({ column, own, other: other[column] }));
 }
 
-/** Both devices did the same, or one was corrected since. Then there is nothing to choose. */
-export async function forgetEqualVersions(db: LocalDatabase) {
+/**
+ * Both devices did the same, or one was corrected since. Then there is nothing to choose. While
+ * another edit of the same thing waits to be sent, this device still shows its own version, and
+ * comparing the two says nothing.
+ */
+export async function forgetEqualVersions(db: LocalDatabase, isWaiting: (id: string) => boolean) {
   const minute = (moment: unknown) => String(moment).slice(0, "2026-12-27T18:05".length);
   for (const version of await db.own_versions.toArray()) {
+    if (isPlanVersion(version)) {
+      const isOpen = isWaiting(version.id) || (await planChoice(db, version));
+      if (!isOpen) await db.own_versions.delete(version.id);
+      continue;
+    }
     const visible = (await differencesOf(db, version)).filter(
       ({ column, own, other }) =>
         column !== "completed_at" && !(column.endsWith("_at") && minute(own) === minute(other)),
@@ -38,6 +68,8 @@ export async function forgetEqualVersions(db: LocalDatabase) {
     if (visible.length === 0) await db.own_versions.delete(version.id);
   }
 }
+
+// Recorded workouts -------------------------------------------------------------------------------
 
 export type Choice = {
   /** As it is now, with the other device's versions in it. */
@@ -70,14 +102,112 @@ export async function openChoices(db: LocalDatabase): Promise<Choice[]> {
   });
 }
 
+// Plans -------------------------------------------------------------------------------------------
+
+export type PlanVersion = Extract<OwnVersion, { table: PlanTable }>;
+export type PlanColumn = (typeof PLAN_COLUMNS)[PlanTable][number];
+
+export type PlanChoice = {
+  /** What it is about, for example "Lat pulldown" in "Upper Body A". */
+  name: string;
+  place: string | null;
+  /** The exercise that is planned. Null when it is not about the plan for an exercise. */
+  exercise: Rows["exercises"] | null;
+  own: PlanVersion;
+  /** How it is now, which came from the other device. */
+  other: PlanVersion;
+  /** What is different. Null when one of the devices removed it. */
+  differences: PlanColumn[] | null;
+};
+
+const isPlanVersion = (version: OwnVersion): version is PlanVersion =>
+  version.table in PLAN_COLUMNS;
+
+export const valueOf = ({ row }: PlanVersion, column: PlanColumn) =>
+  (row as Partial<Record<PlanColumn, unknown>>)[column];
+
+export async function openPlanChoices(db: LocalDatabase): Promise<PlanChoice[]> {
+  return db.transaction("r", [...db.synced, db.own_versions], async () => {
+    const versions = (await db.own_versions.toArray()).filter(isPlanVersion);
+    const choices = await Promise.all(versions.map((version) => planChoice(db, version)));
+    return choices.filter((choice) => choice !== null);
+  });
+}
+
+/** Null when there is nothing to choose, because both are equal or it is gone with its workout. */
+async function planChoice(db: LocalDatabase, own: PlanVersion): Promise<PlanChoice | null> {
+  const other = await versionOf(db, own.table, own.id);
+  const context = await contextOf(db, own);
+  if (!other || !context) return null;
+  const removed = [own, other].filter(({ row }) => row.deleted_at !== null).length;
+  if (removed > 0) return removed === 2 ? null : { ...context, own, other, differences: null };
+
+  const differences = PLAN_COLUMNS[own.table].filter((column) =>
+    column === "sets_version"
+      ? !isSamePlan(own.sets ?? [], other.sets ?? [])
+      : !isEqual(valueOf(own, column), valueOf(other, column)),
+  );
+  return differences.length > 0 ? { ...context, own, other, differences } : null;
+}
+
+/** Null when it is part of something that was deleted. */
+async function contextOf(db: LocalDatabase, { table, row }: PlanVersion) {
+  if (table === "programs" || table === "exercises") {
+    return { name: row.name, place: null, exercise: null };
+  }
+  const workout =
+    table === "program_workouts" ? row : await db.program_workouts.get(row.program_workout_id);
+  const program = workout && (await db.programs.get(workout.program_id));
+  if (!program || program.deleted_at !== null) return null;
+  if (table === "program_workouts") return { name: row.name, place: program.name, exercise: null };
+  const exercise = await db.exercises.get(row.exercise_id);
+  if (!exercise || workout.deleted_at !== null) return null;
+  return { name: exercise.name, place: workout.name, exercise };
+}
+
+const DELETE: {
+  [T in PlanTable]: (db: LocalDatabase, id: string, today: LocalDate) => Promise<void>;
+} = {
+  exercises: deleteOwnExercise,
+  programs: deleteProgram,
+  program_workouts: deleteWorkout,
+  program_exercises: removeExercise,
+};
+
+async function keepOwnPlan(db: LocalDatabase, { own, other }: PlanChoice, today: LocalDate) {
+  const { table, id } = own;
+  if (own.row.deleted_at !== null) return DELETE[table](db, id, today);
+  if (table === "program_exercises" && other.table === "program_exercises") {
+    const { rest_seconds, notes } = own.row;
+    const values = { rest_seconds, notes, sets: own.sets ?? [] };
+    return editExercise(db, { ...other.row, sets: other.sets ?? [] }, values);
+  }
+  const values = Object.fromEntries(
+    PLAN_COLUMNS[table].map((column) => [column, valueOf(own, column)]),
+  );
+  await save(db, "version.keep", edit(table, other.row, { ...values, deleted_at: null }));
+}
+
+// Choosing ----------------------------------------------------------------------------------------
+
 /** Keeping this device's version is an edit like any other. It is uploaded and can clash again. */
-export async function chooseVersion(db: LocalDatabase, id: string, keep: "own" | "other") {
+export async function chooseVersion(
+  db: LocalDatabase,
+  id: string,
+  keep: "own" | "other",
+  today: LocalDate,
+) {
   await db.transaction("rw", db.savedTogether, async () => {
     const version = await db.own_versions.get(id);
     if (!version) return; // Already chosen, for example in another tab.
     if (keep === "own") {
-      const values = (await differencesOf(db, version)).map(({ column, own }) => [column, own]);
-      await save(db, "version.keep", [update(version.table, id, Object.fromEntries(values))]);
+      if (isPlanVersion(version)) {
+        const choice = await planChoice(db, version);
+        if (choice) await keepOwnPlan(db, choice, today);
+      } else {
+        const values = (await differencesOf(db, version)).map(({ column, own }) => [column, own]);
+        await save(db, "version.keep", [update(version.table, id, Object.fromEntries(values))]);
+      }
     }
     await db.own_versions.delete(id);
   });

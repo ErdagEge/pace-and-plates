@@ -48,7 +48,35 @@ jobs:
         run: npm run db:types && git diff --exit-code
 
   browser:
-    name: Browser tests
+    name: Browser tests (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [phone-360, phone-390, desktop, iphone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.project == 'iphone' && 'webkit' || 'chromium' }}
+      - run: npm run db:start
+      - run: npm run test:e2e -- --project ${{ matrix.project }}
+      # Anyone can download this. It only contains invented people.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-test-report-${{ matrix.project }}
+          path: playwright-report
+          retention-days: 7
+
+  update:
+    name: Update from the version online
+    # `main` is the version online, so it has nothing to update from.
+    if: github.ref_name != 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -59,12 +87,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm run db:start
-      - run: npm run test:e2e
-      # Anyone can download this. It only contains invented people.
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: browser-test-report
-          path: playwright-report
-          retention-days: 7
+      - run: git fetch --depth 1 origin main && git worktree add ../online FETCH_HEAD
+      - run: npm ci && npm run db:start && npm run db:demo
+        working-directory: ../online
+      - run: npm run test:update
+        env:
+          ONLINE_VERSION: ../online

@@ -1,9 +1,11 @@
-import type { BrowserContext, Page } from "@playwright/test";
-import type { Servers } from "./servers";
 import {
   appIsOnDevice,
   expect,
   expectUsable,
+  goOffline,
+  goOnline,
+  newVersionIsWaiting,
+  reopen,
   savedOnServer,
   setRow,
   signIn,
@@ -12,28 +14,6 @@ import {
 } from "./support";
 
 const PRESS = "Incline dumbbell press";
-
-/**
- * Playwright can tell a browser that it has no connection. WebKit then fails every request before
- * the app on the device can answer, so there only the servers are gone. A later version of
- * Playwright repairs this: https://github.com/microsoft/playwright/issues/42775
- */
-const canGoOffline = (context: BrowserContext) =>
-  context.browser()!.browserType().name() !== "webkit";
-
-async function goOffline(context: BrowserContext, servers: Servers) {
-  if (canGoOffline(context)) await context.setOffline(true);
-  await servers.switchOff();
-}
-
-async function goOnline(context: BrowserContext, servers: Servers) {
-  await servers.switchOn();
-  if (canGoOffline(context)) return context.setOffline(false);
-  // What a browser tells its pages when the connection is back.
-  for (const page of context.pages()) {
-    await page.evaluate(() => void window.dispatchEvent(new Event("online")));
-  }
-}
 
 test("the app is switched off in the middle of a workout and comes back twice", async ({
   page,
@@ -139,6 +119,79 @@ test("every screen opens with the server switched off", async ({
   await opensAgain("Pace & Plates");
 });
 
+test("a program is made and trained with the server switched off", async ({
+  page,
+  context,
+  newAccount,
+  servers,
+}) => {
+  const person = await newAccount("planner");
+  await signIn(page, person);
+  await appIsOnDevice(page);
+  await goOffline(context, servers);
+
+  const opensAgain = async (name: string) => {
+    const title = page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(title).toBeVisible();
+    await page.reload();
+    await expect(title).toBeVisible();
+  };
+  await page.getByRole("link", { name: "Create a program" }).click();
+  await opensAgain("New program");
+  await page.getByRole("textbox", { name: "Name" }).fill("Two days");
+  await page.getByRole("button", { name: "Create program" }).click();
+  await opensAgain("Two days");
+  await page.getByRole("link", { name: "Add workout" }).click();
+  await opensAgain("New workout");
+  await page.getByRole("textbox", { name: "Name" }).fill("Legs");
+  await page.getByRole("button", { name: "Create workout" }).click();
+  await opensAgain("Legs");
+
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("Sled pull");
+  await page.getByRole("link", { name: "New exercise" }).click();
+  await opensAgain("New exercise");
+  await page.getByRole("combobox", { name: "Equipment" }).selectOption("Other");
+  await page.getByRole("button", { name: "Create exercise" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("button", { name: "Add 1 exercise" }).click();
+  await opensAgain("Legs");
+  await page.getByRole("link", { name: "Sled pull" }).click();
+  await opensAgain("Sled pull");
+  await page.getByRole("textbox", { name: "Reps, from" }).fill("10");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("3 × 10")).toBeVisible();
+  await page.getByRole("link", { name: "Edit workout" }).click();
+  await opensAgain("Edit workout");
+
+  const tabs = page.getByRole("navigation");
+  await tabs.getByRole("link", { name: "Training" }).click();
+  await page.getByRole("link", { name: /^Exercises/ }).click();
+  await opensAgain("Exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("sled");
+  await page.getByRole("link", { name: "Sled pull" }).click();
+  await opensAgain("Sled pull");
+  await tabs.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Start Legs" }).click();
+  await setRow(page, "Sled pull", "Set 1").reps.fill("9");
+  await setRow(page, "Sled pull", "Set 1").done.click();
+  await expect(page.getByText("1 of 3 sets done")).toBeVisible();
+
+  await goOnline(context, servers);
+  await expect.poll(async () => (await savedOnServer(person)).sets).toMatchObject([{ reps: 9 }]);
+  const { data } = await person.client
+    .from("programs")
+    .select(
+      "name, program_workouts(name, program_exercises(exercises(name), program_sets(rep_min)))",
+    );
+  const sets = [{ rep_min: 10 }, { rep_min: 10 }, { rep_min: 10 }];
+  const exercises = [{ exercises: { name: "Sled pull" }, program_sets: sets }];
+  expect(data).toEqual([
+    { name: "Two days", program_workouts: [{ name: "Legs", program_exercises: exercises }] },
+  ]);
+});
+
 test("the app opens when the browser cannot read what it stored", async ({
   page,
   context,
@@ -155,15 +208,6 @@ test("the app opens when the browser cannot read what it stored", async ({
   await page.reload();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
-
-const newVersionIsWaiting = (page: Page) =>
-  expect
-    .poll(() =>
-      page.evaluate(async () =>
-        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
-      ),
-    )
-    .toBe(true);
 
 test("a new version waits until the workout is over", async ({ page, athlete, servers }) => {
   const update = page.getByRole("button", { name: "Update" });
@@ -218,13 +262,8 @@ test("opening the app again starts the new version and keeps what was not upload
   await expect(page.getByText("1 of 17 sets done")).toBeVisible();
   await setRow(page, PRESS, "Set 2").reps.fill("10");
   await typedRepsAreStored(page, athlete, "10");
-  await page.close();
-  // Wait until the old version has stopped. Someone who is faster than that gets the old version
-  // once more, but Chromium loses the request when a test tool is attached.
-  await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
 
-  const reopened = await context.newPage();
-  await reopened.goto("/");
+  const reopened = await reopen(page);
   await expect(reopened).toHaveTitle("Today · Pace & Plates 2");
   await reopened.getByRole("link", { name: "Resume" }).click();
   await expect(reopened.getByText("1 of 17 sets done")).toBeVisible();

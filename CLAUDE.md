@@ -28,4 +28,4 @@ The installed Next.js version comes with its own documentation in `node_modules/
 - Set `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` before `npm run db:start`. The network settings block the default image registries.
 - Node 24 is in `/opt/node24/bin`. The default `node` is older.
 - Chromium is installed for the pinned Playwright version. Do not install browsers. WebKit runs only on GitHub.
-- `npm run test:live` needs `NODE_USE_ENV_PROXY=1`, and network access to the addresses of the app and its database.
+- `npm run test:live` needs `NODE_USE_ENV_PROXY=1`, and network access to the addresses of the app and its database. The environment `pace-and-plates` has that access.

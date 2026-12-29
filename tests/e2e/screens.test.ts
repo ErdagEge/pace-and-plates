@@ -5,22 +5,45 @@ import { expect, expectUsable, saveProgram, setRow, signIn, submitSignIn, test }
 
 test.setTimeout(60_000);
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`every screen is readable and usable in the ${colorScheme} theme`, async ({
-    page,
-    servers,
-    athlete,
-  }) => {
-    await page.emulateMedia({ colorScheme });
-    await checkEveryScreen(page, servers, athlete, "Upper Body A", "Incline dumbbell press");
+type Names = { program: string; workout: string; exercise: string };
+
+/** One person trains, and another one edits a program. Together they see every screen. */
+const WALKS = [
+  { screens: "every screen", look: checkTraining },
+  { screens: "every screen for programs", look: checkPrograms },
+];
+
+for (const { screens, look } of WALKS) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`${screens} is readable and usable in the ${colorScheme} theme`, async ({
+      page,
+      servers,
+      athlete,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await look(page, servers, athlete, {
+        program: "Upper / Lower",
+        workout: "Upper Body A",
+        exercise: "Incline dumbbell press",
+      });
+    });
+  }
+
+  test(`the longest names fit on ${screens}`, async ({ page, servers, newAccount }) => {
+    const { person, names } = await someoneWithLongNames(newAccount);
+    await look(page, servers, person, names);
   });
 }
 
-test("the longest names fit on every screen", async ({ page, servers, newAccount }) => {
-  const word = "Donaudampfschifffahrtsgesellschaftskapitän";
-  const person = await newAccount("a-very-long-email-address", `${word} ${word.slice(0, 37)}`);
-  const workout = `${word} with extra shoulders, and ${word} at the end`.slice(0, 120);
-  const exercise = `${word.repeat(2)}, single arm on an incline`.slice(0, 120);
+const WORD = "Donaudampfschifffahrtsgesellschaftskapitän";
+
+async function someoneWithLongNames(
+  newAccount: (name: string, displayName: string) => Promise<Account>,
+) {
+  const person = await newAccount("a-very-long-email-address", `${WORD} ${WORD.slice(0, 37)}`);
+  const program = WORD.repeat(2);
+  const workout = `${WORD} with extra shoulders, and ${WORD} at the end`.slice(0, 120);
+  const exercise = `${WORD.repeat(2)}, single arm on an incline`.slice(0, 120);
   const { error } = await person.client.from("exercises").insert({
     id: crypto.randomUUID(),
     user_id: person.id,
@@ -31,25 +54,27 @@ test("the longest names fit on every screen", async ({ page, servers, newAccount
   });
   expect(error).toBeNull();
   await saveProgram(person, {
-    name: word.repeat(2),
+    name: program,
     workouts: [
       {
         name: workout,
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
         exercises: [
           {
             exercise,
             restSeconds: 150,
             sets: [
               { count: 2, reps: [10, 12], loadKg: 102.5, kind: "warmup" },
-              { count: 12, reps: [100, 1000], loadKg: 1234.56 },
+              { count: 12, reps: [100, 1000], loadKg: 1234.56, rir: 2 },
             ],
           },
+          { exercise: "Push-up", restSeconds: 60, sets: [{ count: 2, reps: [10, 20] }] },
         ],
       },
     ],
   });
-  await checkEveryScreen(page, servers, person, workout, exercise);
-});
+  return { person, names: { program, workout, exercise } };
+}
 
 test("a first download that fails is explained and can be repeated", async ({
   page,
@@ -88,9 +113,9 @@ test("a device without free storage is explained, and works once there is some",
   await expect(page.getByText("Synced")).toBeVisible();
 });
 
-test("a browser that blocks all site data is explained", async ({ context }) => {
+test("a browser that blocks all site data is explained", async ({ browser }) => {
   // Not the usual `page`, because the browser is meant to complain here.
-  const page = await context.newPage();
+  const page = await browser.newPage();
   await page.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
       get: () => {
@@ -102,6 +127,7 @@ test("a browser that blocks all site data is explained", async ({ context }) => 
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "No access to storage" })).toBeVisible();
   }
+  await page.close();
 });
 
 test("an address that does not exist leads back to Today", async ({ page }) => {
@@ -149,12 +175,11 @@ test("the app can be put on a Home Screen", async ({ page, request }) => {
 });
 
 /** Walks from signing in to a finished workout and looks at everything on the way. */
-async function checkEveryScreen(
+async function checkTraining(
   page: Page,
   servers: Servers,
   account: Account,
-  workout: string,
-  exercise: string,
+  { workout, exercise }: Names,
 ) {
   await page.goto("/sign-in");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -218,4 +243,114 @@ async function checkEveryScreen(
   await page.getByRole("link", { name: "Profile" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expectUsable(page, "profile");
+}
+
+/** Walks through everything in a program, edits it and looks at every form on the way. */
+async function checkPrograms(
+  page: Page,
+  servers: Servers,
+  account: Account,
+  { program, workout, exercise }: Names,
+) {
+  const title = (name: string) =>
+    expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+  const open = async (link: string | RegExp, heading: string) => {
+    await page.getByRole("link", { name: link }).first().click();
+    await title(heading);
+  };
+
+  await signIn(page, account);
+  await page.getByRole("link", { name: "Training" }).click();
+  await open(`Edit ${program}`, program);
+  await expectUsable(page, "program");
+  await open("Edit program", "Edit program");
+  await page.getByRole("textbox", { name: "Name" }).fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a name.")).toBeVisible();
+  await expectUsable(page, "program form");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.getByRole("button", { name: "Delete program" }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectUsable(page, "delete question");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await open(program, program);
+
+  await open(workout, workout);
+  await expectUsable(page, "planned workout");
+  await page.getByRole("button", { name: "Order and supersets" }).click();
+  await page.getByRole("button", { name: /^Make/ }).first().click();
+  await expect(page.getByRole("button", { name: /^Separate/ }).first()).toBeVisible();
+  await expectUsable(page, "order and supersets");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByText("Superset", { exact: true }).first()).toBeVisible();
+  await expectUsable(page, "planned workout with a superset");
+  await open("Edit workout", "Edit workout");
+  await expectUsable(page, "workout form");
+  await open(workout, workout);
+
+  await open(exercise, exercise);
+  await page.getByRole("button", { name: "Add warm-up sets" }).click();
+  await page.getByRole("textbox", { name: "Load" }).last().fill("heavy");
+  await page.getByRole("textbox", { name: "Reps, from" }).last().fill("some");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a number, like 22.5.")).toBeVisible();
+  await expectUsable(page, "sets form");
+  await open(workout, workout);
+  await expect(page.getByText("Not saved yet")).toBeVisible();
+  await expectUsable(page, "planned workout with something not saved");
+  await open(exercise, exercise);
+  await page.getByRole("button", { name: "Discard changes" }).click();
+
+  // Another device writes other notes while this one has no connection and does the same.
+  await expect(page.getByText("only on this device")).toHaveCount(0);
+  await servers.database.switchOff();
+  await page.getByRole("textbox", { name: "Notes" }).fill(`Slowly.\n\n${WORD.repeat(3)}`);
+  await page.getByRole("combobox", { name: "Rest between sets" }).selectOption("4 min");
+  await page.getByRole("button", { name: "Save" }).click();
+  await title(workout);
+  const { error } = await account.client
+    .from("program_exercises")
+    .update({ notes: WORD.repeat(4), rest_seconds: null })
+    .eq("position", 0);
+  expect(error).toBeNull();
+  await servers.database.switchOn();
+  await page.reload();
+  await page.getByRole("link", { name: "Choose between two versions" }).click();
+  await title("Two versions");
+  await expectUsable(page, "two versions of a program");
+  await page
+    .getByRole("radio", { name: /^This device/ })
+    .first()
+    .check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await title("Training");
+
+  await open(workout, workout);
+  await open("Add exercises", "Add exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("press");
+  await page.getByRole("checkbox").first().check();
+  await expect(page.getByRole("button", { name: "Add 1 exercise" })).toBeVisible();
+  await expectUsable(page, "adding exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("nothing like this");
+  await open("New exercise", "New exercise");
+  await page.getByRole("button", { name: "Create exercise" }).click();
+  await expect(page.getByText("Choose the equipment.")).toBeVisible();
+  await page.getByText("Also works (optional)").click();
+  await page.getByText("Obliques").last().click();
+  await expectUsable(page, "exercise form");
+  await page.getByRole("combobox", { name: "Equipment" }).selectOption("Cable");
+  await page.getByRole("button", { name: "Create exercise" }).click();
+  await page.getByRole("button", { name: "Add 2 exercises" }).click();
+  await title(workout);
+
+  await page.getByRole("link", { name: "Training" }).click();
+  await expectUsable(page, "Training with programs");
+  await open(/^Exercises/, "Exercises");
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("nothing like this");
+  await expectUsable(page, "exercise library");
+  await open("nothing like this", "nothing like this");
+  await expectUsable(page, "an exercise");
+  await page.goto("/training/plan?id=gone");
+  await expect(page.getByRole("heading", { name: "This workout is gone" })).toBeVisible();
+  await expectUsable(page, "a workout that was deleted");
 }

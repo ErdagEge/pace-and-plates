@@ -1,5 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { createTestAccount, deleteAccount, type Account } from "../../fixtures/local-supabase";
 import { programOperation, UPPER_LOWER, type ProgramPlan } from "../../fixtures/programs";
 import type { Json } from "../../src/data/remote/database.types";
@@ -24,25 +30,28 @@ async function withServers(provide: (servers: Servers) => Promise<void>, { proje
   await servers.switchOff();
 }
 
+/** What browsers write about a request that got no answer. WebKit has several ways to say it. */
+const NO_ANSWER =
+  /^Failed to load resource:|^CORS-preflight request was blocked$|^Could not connect to /;
+/** Another of WebKit's ways. It arrives here like an error that the app did not catch. */
+const NO_ACCESS = / due to access control checks\.$/;
+
 /**
  * Anything the browser complains about fails the test, even when the screen looks right.
  * Only failed requests are left out. What the app makes of them is on the screen.
  */
-export async function withoutComplaints(page: Page, provide: (page: Page) => Promise<void>) {
+export async function withoutComplaints(context: BrowserContext, provide: () => Promise<void>) {
   const complaints: string[] = [];
-  const note = (text: string) => {
-    const failed = text.startsWith("Failed to load resource:");
-    // WebKit says more about a request that got no answer.
-    const noAnswer =
-      text === "CORS-preflight request was blocked" ||
-      text.endsWith("due to access control checks.");
-    if (!failed && !noAnswer) complaints.push(text);
-  };
-  page.on("pageerror", (error) => note(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") note(message.text());
+  context.on("console", (message) => {
+    const text = message.text();
+    const isFailedRequest = NO_ANSWER.test(text) || NO_ACCESS.test(text);
+    if (message.type() === "error" && !isFailedRequest) complaints.push(text);
   });
-  await provide(page);
+  context.on("weberror", (problem) => {
+    const { message } = problem.error();
+    if (!NO_ACCESS.test(message)) complaints.push(`Not caught: ${message}`);
+  });
+  await provide();
   expect(complaints).toEqual([]);
 }
 
@@ -64,10 +73,10 @@ export const test = base.extend<Fixtures>({
     await saveProgram(athlete, UPPER_LOWER);
     await provide(athlete);
   },
-  page: ({ page }, provide) => withoutComplaints(page, provide),
+  context: ({ context }, provide) => withoutComplaints(context, () => provide(context)),
   laptop: async ({ browser, laptopServers }, provide) => {
     const context = await browser.newContext({ baseURL: laptopServers.app.url });
-    await withoutComplaints(await context.newPage(), provide);
+    await withoutComplaints(context, async () => provide(await context.newPage()));
     await context.close();
   },
 });
@@ -115,6 +124,51 @@ export async function appIsOnDevice(page: Page) {
     .toBe("activated");
 }
 
+/** The browser has downloaded a newer version of the app, which starts later. */
+export async function newVersionIsWaiting(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        Boolean((await navigator.serviceWorker.getRegistration())?.waiting),
+      ),
+    )
+    .toBe(true);
+}
+
+/** Closes the app and opens it again. This starts a version that was waiting. */
+export async function reopen(page: Page) {
+  const context = page.context();
+  await page.close();
+  // Wait until the old version has stopped. Someone who is faster than that gets the old version
+  // once more, but Chromium loses the request when a test tool is attached.
+  await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  return reopened;
+}
+
+/**
+ * Playwright can tell a browser that it has no connection. WebKit then fails every request before
+ * the app on the device can answer, so there only the servers are gone. A later version of
+ * Playwright repairs this: https://github.com/microsoft/playwright/issues/42775
+ */
+const canGoOffline = (context: BrowserContext) =>
+  context.browser()!.browserType().name() !== "webkit";
+
+export async function goOffline(context: BrowserContext, servers: Servers) {
+  if (canGoOffline(context)) await context.setOffline(true);
+  await servers.switchOff();
+}
+
+export async function goOnline(context: BrowserContext, servers: Servers) {
+  await servers.switchOn();
+  if (canGoOffline(context)) return context.setOffline(false);
+  // What a browser tells its pages when the connection is back.
+  for (const page of context.pages()) {
+    await page.evaluate(() => void window.dispatchEvent(new Event("online")));
+  }
+}
+
 /** One set on the workout screen. */
 export function setRow(page: Page, exercise: string, name: string) {
   const group = page.getByRole("group", { name: exercise });
@@ -126,21 +180,28 @@ export function setRow(page: Page, exercise: string, name: string) {
 }
 
 /**
- * Waits until the reps typed into a set are stored on the device. That takes a moment, and a test
+ * Waits until something typed is stored on the device as a draft. That takes a moment, and a test
  * refreshes the page faster than any person can.
  */
-export async function typedRepsAreStored(page: Page, { id }: Account, reps: string) {
+export async function typedIsStored(page: Page, { id }: Account, text: string) {
   const stored = () =>
     page.evaluate(async (name) => {
       const result = <T>(request: IDBRequest<T>) =>
         new Promise<T>((resolve) => (request.onsuccess = () => resolve(request.result)));
       const db = await result(indexedDB.open(name));
-      const drafts = await result(db.transaction("drafts").objectStore("drafts").getAll());
+      const tables = [...db.objectStoreNames].filter((table) => table.endsWith("drafts"));
+      const drafts = tables.map((table) =>
+        result(db.transaction(table).objectStore(table).getAll()),
+      );
+      const text = JSON.stringify(await Promise.all(drafts));
       db.close();
-      return drafts.map((draft: { reps: string }) => draft.reps);
+      return text;
     }, `pace-${id}`);
-  await expect.poll(stored).toContain(reps);
+  await expect.poll(stored).toContain(text);
 }
+
+export const typedRepsAreStored = (page: Page, account: Account, reps: string) =>
+  typedIsStored(page, account, `"reps":"${reps}"`);
 
 /** What the server holds, seen as the account itself. */
 export async function savedOnServer({ client }: Account) {
@@ -169,7 +230,7 @@ export async function expectUsable(page: Page, screen: string) {
   expect(overflow, `${screen} scrolls sideways`).toBe(0);
 
   const small = await page.evaluate(() =>
-    [...document.querySelectorAll("a, button, input:not([type=hidden])")]
+    [...document.querySelectorAll("a, button, input, select, textarea, summary")]
       .map((element) => element.closest("label") ?? element) // Tapping a label works as well.
       .map((element) => ({ box: element.getBoundingClientRect(), text: element.textContent }))
       .filter(({ box }) => box.width > 0 && box.height < 44)

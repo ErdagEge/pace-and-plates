@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * What a device and the server say to each other. The server side is in
- * supabase/migrations/*_sync_functions.sql.
+ * What a device and the server say to each other. The server side is in supabase/migrations, in
+ * *_sync_functions.sql and *_program_editing.sql.
  */
 
 export const SYNCED_TABLES = [
@@ -10,6 +10,7 @@ export const SYNCED_TABLES = [
   "exercises",
   "programs",
   "program_workouts",
+  "program_schedule",
   "program_exercises",
   "program_sets",
   "sessions",
@@ -24,6 +25,11 @@ export type RowChange = {
   id: string;
   /** Null for a new row. Otherwise the revision this device last saw. */
   base_rev: number | null;
+  /**
+   * The values this edit replaces. With them it clashes only when another device changed one of
+   * these. Without them it clashes when anything in the row has changed since `base_rev`.
+   */
+  was?: Record<string, unknown>;
   values: Record<string, unknown>;
 };
 

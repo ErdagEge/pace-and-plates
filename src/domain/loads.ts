@@ -86,3 +86,18 @@ export function readReps(text: string): Typed {
   const value = Number(clean);
   return value <= MAX_REPS ? { ok: true, value } : { ok: false };
 }
+
+/** Reads "8" to "12". One number alone is a fixed target, and two in the wrong order are turned. */
+export function readRepRange(
+  from: string,
+  to: string,
+): { ok: true; rep_min: number | null; rep_max: number | null } | { ok: false } {
+  const typed = [readReps(from), readReps(to)];
+  const reps: number[] = [];
+  for (const field of typed) {
+    if (!field.ok || field.value === 0) return { ok: false };
+    if (field.value !== null) reps.push(field.value);
+  }
+  if (reps.length === 0) return { ok: true, rep_min: null, rep_max: null };
+  return { ok: true, rep_min: Math.min(...reps), rep_max: Math.max(...reps) };
+}

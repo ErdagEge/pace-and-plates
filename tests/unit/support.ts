@@ -27,6 +27,19 @@ const library = [
   { id: "push-up", name: "Push-up", load_type: "bodyweight" },
 ] satisfies { id: string; name: string; load_type: LoadType }[];
 
+const builtIn = {
+  movement: "Any",
+  equipment: "other",
+  primary_muscles: ["chest"],
+  secondary_muscles: [],
+  notes: null,
+  user_id: null,
+  rev: 0,
+  created_at: "2026-12-20T10:00:00+00:00",
+  updated_at: "2026-12-20T10:00:00+00:00",
+  deleted_at: null,
+};
+
 const server = { user_id: "account", deleted_at: null, created_at: "2026-12-20T10:00:00+00:00" };
 
 /** What the server would send a new device: the exercise library and Upper Body A. */
@@ -49,7 +62,7 @@ export function firstDownload() {
       changes: rows,
       library: {
         version: "1",
-        exercises: library.map((exercise) => ({ ...exercise, user_id: null, rev: 0 })),
+        exercises: library.map((exercise) => ({ ...builtIn, ...exercise })),
       },
     },
   };

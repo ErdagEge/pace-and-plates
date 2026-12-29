@@ -1,5 +1,6 @@
 import Dexie, { type DexieOptions, type Table } from "dexie";
 import { SYNCED_TABLES, type RowChange, type SyncedTable } from "@/data/sync/protocol";
+import type { Prescription } from "@/domain/plan";
 import type { Rows } from "./rows";
 
 /**
@@ -23,7 +24,13 @@ export type QueuedOperation = {
 
 /** A row as this device had it, after another device changed it first. See `choices.ts`. */
 export type OwnVersion = {
-  [T in SyncedTable]: { id: string; table: T; row: Rows[T] };
+  [T in SyncedTable]: {
+    id: string;
+    table: T;
+    row: Rows[T];
+    /** A planned exercise is one thing together with its sets. */
+    sets?: T extends "program_exercises" ? Prescription[] : never;
+  };
 }[SyncedTable];
 
 export type SyncMark = {
@@ -36,6 +43,16 @@ export type SyncMark = {
 /** Text that was typed into a set and not saved yet. It never leaves this device. */
 export type SetDraft = { set_id: string; load: string; reps: string };
 
+/** A form that was filled in and not saved yet. It never leaves this device. */
+export type FormDraft = {
+  /** Which form it is, for example "program/new" or "workout/" and an ID. */
+  key: string;
+  /** What the person sees in the fields. */
+  values: unknown;
+  /** What was stored when they started typing. */
+  seen: unknown;
+};
+
 const PREFIX = "pace-";
 
 export class LocalDatabase extends Dexie {
@@ -43,6 +60,7 @@ export class LocalDatabase extends Dexie {
   declare exercises: Table<Rows["exercises"], string>;
   declare programs: Table<Rows["programs"], string>;
   declare program_workouts: Table<Rows["program_workouts"], string>;
+  declare program_schedule: Table<Rows["program_schedule"], string>;
   declare program_exercises: Table<Rows["program_exercises"], string>;
   declare program_sets: Table<Rows["program_sets"], string>;
   declare sessions: Table<Rows["sessions"], string>;
@@ -53,6 +71,7 @@ export class LocalDatabase extends Dexie {
   declare own_versions: Table<OwnVersion, string>;
   declare meta: Table<SyncMark, SyncMark["key"]>;
   declare drafts: Table<SetDraft, string>;
+  declare form_drafts: Table<FormDraft, string>;
 
   constructor(
     readonly accountId: string,
@@ -74,6 +93,11 @@ export class LocalDatabase extends Dexie {
       meta: "key",
       drafts: "set_id",
     });
+    // A version that has been online never changes. This adds to it.
+    this.version(2).stores({
+      program_schedule: "id, program_workout_id",
+      form_drafts: "key",
+    });
   }
 
   /** Every table that is shared with the server. */
@@ -88,7 +112,9 @@ export class LocalDatabase extends Dexie {
 
   /** How much would be lost with this copy, because it is nowhere else. */
   async countUnsent(): Promise<number> {
-    return (await this.outbox.count()) + (await this.own_versions.count());
+    const tables = [this.outbox, this.own_versions, this.form_drafts];
+    const counts = await Promise.all(tables.map((table) => table.count()));
+    return counts.reduce((total, count) => total + count, 0);
   }
 }
 

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalDatabase } from "@/data/local/database";
+import { editExercise, loadProgramWorkout } from "@/data/local/programs";
 import { insert, save, update } from "@/data/local/save";
 import { SignInNeededError, SyncEngine } from "@/data/sync/engine";
 import type { Operation, Outcome, ServerRow } from "@/data/sync/protocol";
 import { syncOnce } from "@/data/sync/sync";
-import { agreeableRemote, newDevice, signal } from "./support";
+import { agreeableRemote, firstDownload, newDevice, signal } from "./support";
 
 let db: LocalDatabase;
 beforeEach(() => {
@@ -109,26 +110,26 @@ describe("uploading", () => {
     expect(await db.programs.get("a")).toMatchObject({ name: "Agreed", rev: 1001 });
   });
 
-  it("takes back rows that a conflicting operation wanted to add", async () => {
-    await syncOnce(
-      db,
-      agreeableRemote({ pull: pullOnce(5, [fromServer("a", 5, "Start")]) }),
-      signal,
-    );
-    await save(db, "split", [
-      update("programs", "a", { name: "Half" }),
-      insert("programs", "b", program("Other half")),
-    ]);
+  it("takes back sets that a conflicting edit wanted to add, and keeps them aside", async () => {
+    const { page, workoutId } = firstDownload();
+    await syncOnce(db, agreeableRemote({ pull: async () => page }), signal);
+    const press = (await loadProgramWorkout(db, workoutId))!.exercises[0]!;
+    const four = [...press.sets, press.sets[0]!];
+    await editExercise(db, press, { sets: four, rest_seconds: 120, notes: null });
+    const setsHere = () => db.program_sets.where({ program_exercise_id: press.id }).count();
+    expect(await setsHere()).toBe(4);
+
+    const theirs = page.changes
+      .filter(({ row }) => row.id === press.id || row.program_exercise_id === press.id)
+      .map(({ table, row }) => ({ table, row: { ...row, rev: 60, rest_seconds: 60 } }));
     const push = async ([operation]: Operation[]): Promise<Outcome[]> => [
-      {
-        op_id: operation!.op_id,
-        status: "conflict",
-        server_rows: [fromServer("a", 9, "From the laptop")],
-      },
+      { op_id: operation!.op_id, status: "conflict", server_rows: theirs },
     ];
     await syncOnce(db, agreeableRemote({ push }), signal);
-    expect((await db.programs.toArray()).map(({ name }) => name)).toEqual(["From the laptop"]);
-    expect((await db.own_versions.toArray()).map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(await setsHere()).toBe(3);
+    expect(await db.own_versions.toArray()).toMatchObject([
+      { table: "program_exercises", id: press.id, row: { rest_seconds: 120 }, sets: four },
+    ]);
   });
 
   it("sets a refused operation aside with the reason and uploads the rest", async () => {
@@ -170,6 +171,8 @@ describe("downloading", () => {
     await syncOnce(db, agreeableRemote({ pull }), signal);
     expect(await db.programs.get("a")).toMatchObject({ name: "Mine", rev: 0 });
     expect(await db.programs.get("b")).toMatchObject({ name: "Other" });
+    // Their version was held back, so the next download starts before it.
+    expect(await db.meta.get("sync")).toMatchObject({ rev: 7 });
   });
 
   it("ignores an older version that arrives late", async () => {

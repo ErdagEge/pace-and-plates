@@ -1,4 +1,5 @@
 import {
+  appIsOnDevice,
   expect,
   pressSignOut,
   savedOnServer,
@@ -11,6 +12,7 @@ import {
 
 test("problems with signing in are explained", async ({ page, servers, athlete }) => {
   await page.goto("/sign-in");
+  await appIsOnDevice(page);
   await page.getByLabel("Email").fill(athlete.email);
   await page.getByLabel("Password").fill(athlete.password);
 
@@ -38,7 +40,7 @@ test("signing out never loses changes that are not uploaded", async ({
   await page.getByRole("link", { name: "Back to Today" }).click();
   await pressSignOut(page);
 
-  const question = page.getByRole("alertdialog", { name: "1 change is not uploaded" });
+  const question = page.getByRole("alertdialog", { name: "1 change is only on this device" });
   await question.getByRole("button", { name: "Stay signed in" }).click();
   await expect(page.getByText("1 change saved on this device.")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();

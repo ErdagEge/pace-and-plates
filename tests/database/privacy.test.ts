@@ -129,6 +129,7 @@ describe("two people", () => {
 
   it.each([
     "program_workouts",
+    "program_schedule",
     "program_exercises",
     "program_sets",
     "sessions",

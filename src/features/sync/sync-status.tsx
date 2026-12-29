@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, CloudAlert, CloudCheck, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { openChoices } from "@/data/local/choices";
+import { openChoices, openPlanChoices } from "@/data/local/choices";
 import type { LocalDatabase } from "@/data/local/database";
 import { useSignedIn, useSyncPhase } from "@/features/account/signed-in";
 import { Button } from "@/ui/button";
@@ -13,12 +13,13 @@ import { cn } from "@/ui/cn";
 const changes = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
 
 async function whatIsWaiting(db: LocalDatabase) {
-  const [pending, refused, choices] = await Promise.all([
+  const [pending, refused, workouts, plans] = await Promise.all([
     db.outbox.where("status").equals("pending").count(),
     db.outbox.where("status").equals("failed").count(),
     openChoices(db),
+    openPlanChoices(db),
   ]);
-  return { pending, refused, hasChoices: choices.length > 0 };
+  return { pending, refused, hasChoices: workouts.length + plans.length > 0 };
 }
 
 /** Says where the latest changes are, in a few words and in full sentences. */

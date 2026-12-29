@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  completeSet,
-  countSets,
-  describePlan,
-  describeRest,
-  reopenSet,
-  startSession,
-  type PlannedWorkout,
-} from "@/domain/session";
+import type { PlannedWorkout } from "@/domain/plan";
+import { completeSet, countSets, reopenSet, startSession } from "@/domain/session";
 
 const working = {
   kind: "working",
@@ -116,44 +109,5 @@ describe("ticking a set", () => {
     const set = { ...completeSet({ load_kg: 24, reps: 11 }, now), ...reopenSet() };
     expect(set).toEqual({ status: "planned", load_kg: 24, reps: 11, completed_at: null });
     expect(countSets([set])).toEqual({ done: 0, total: 1 });
-  });
-});
-
-describe("the plan in words", () => {
-  it("groups equal sets", () => {
-    expect(describePlan([working, working, working], "per_hand", "metric")).toBe(
-      "3 × 8–12 at 24 kg per hand",
-    );
-  });
-
-  it("separates warm-ups and handles fixed reps, missing loads and bodyweight", () => {
-    const warmup = {
-      ...working,
-      kind: "warmup",
-      rep_min: 5,
-      rep_max: 5,
-      target_load_kg: 50,
-    } as const;
-    expect(describePlan([warmup, warmup, working], "total", "metric")).toBe(
-      "2 warm-up × 5 at 50 kg, 1 × 8–12 at 24 kg",
-    );
-    expect(describePlan([{ ...working, target_load_kg: null }], "total", "metric")).toBe(
-      "1 × 8–12",
-    );
-    expect(describePlan([working, working], "bodyweight", "metric")).toBe("2 × 8–12");
-    expect(describePlan([working], "bodyweight_added", "metric")).toBe(
-      "1 × 8–12 at bodyweight + 24 kg",
-    );
-    expect(describePlan([{ ...working, rep_min: null, rep_max: null }], "total", "metric")).toBe(
-      "1 set at 24 kg",
-    );
-  });
-
-  it("describes rest", () => {
-    expect(describeRest(120)).toBe("2 min rest");
-    expect(describeRest(90)).toBe("1 min 30 s rest");
-    expect(describeRest(45)).toBe("45 s rest");
-    expect(describeRest(null)).toBeNull();
-    expect(describeRest(0)).toBeNull();
   });
 });

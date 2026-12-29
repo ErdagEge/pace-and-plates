@@ -53,7 +53,7 @@ test("start a workout, log a set, refresh, resume, finish and find it in the his
   await page.getByRole("navigation").getByRole("link", { name: "Training" }).click();
   await expect(page.getByRole("link", { name: /^Upper Body A.*1 of 17 sets/ })).toBeVisible();
   await page.getByRole("navigation").getByRole("link", { name: "Today" }).click();
-  await expect(page.getByRole("heading", { name: "Last workout" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Done today" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 
   await expect
@@ -66,7 +66,7 @@ test("start a workout, log a set, refresh, resume, finish and find it in the his
 
 test("a second person sees none of it, on the same device or anywhere else", async ({
   page,
-  browser,
+  laptop,
   athlete,
   newAccount,
 }) => {
@@ -104,20 +104,33 @@ test("a second person sees none of it, on the same device or anywhere else", asy
   await expect(page.getByRole("heading", { name: "not in your history" })).toBeVisible();
 
   // The owner finds the workout on another device.
-  const laptop = await browser.newContext();
-  const other = await laptop.newPage();
-  await signIn(other, athlete);
-  await expect(other.getByText("of 17 sets done")).toHaveText("1 of 17 sets done");
-  await other.getByRole("link", { name: "Resume" }).click();
-  await expect(setRow(other, PRESS, "Set 1").reps).toHaveValue("11");
-  await laptop.close();
+  await signIn(laptop, athlete);
+  await expect(laptop.getByText("of 17 sets done")).toHaveText("1 of 17 sets done");
+  await laptop.getByRole("link", { name: "Resume" }).click();
+  await expect(setRow(laptop, PRESS, "Set 1").reps).toHaveValue("11");
 });
 
 test("visitors are sent to the sign-in page and pages contain no data", async ({
   page,
   request,
 }) => {
-  const signedInPages = ["/", "/training", "/training/session?id=x", "/workout?id=x", "/profile"];
+  const signedInPages = [
+    "/",
+    "/workout?id=x",
+    "/training",
+    "/training/session?id=x",
+    "/training/program?id=x",
+    "/training/program/edit",
+    "/training/plan?id=x",
+    "/training/plan/edit?program=x",
+    "/training/plan/exercise?id=x",
+    "/training/plan/add?id=x",
+    "/training/exercises",
+    "/training/exercise?id=x",
+    "/training/exercise/edit",
+    "/choose",
+    "/profile",
+  ];
   for (const path of ["/sign-in", ...signedInPages]) {
     const html = await (await request.get(path)).text();
     expect(html, path).toContain("Pace &amp; Plates");

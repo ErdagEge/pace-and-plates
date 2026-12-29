@@ -37,12 +37,37 @@ export function daysBetween(from: LocalDate, to: LocalDate): number {
   return Math.round((toUtcNoon(to).getTime() - toUtcNoon(from).getTime()) / 86_400_000);
 }
 
+export function addDays(date: LocalDate, days: number): LocalDate {
+  const day = toUtcNoon(date);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, "2026-12-27".length);
+}
+
+/** 1 is Monday and 7 is Sunday, because weeks start on Monday. */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export const WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
+
+export const weekdayOf = (date: LocalDate) => (toUtcNoon(date).getUTCDay() || 7) as Weekday;
+
 function format(date: LocalDate, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: "UTC" }).format(toUtcNoon(date));
 }
 
 /** "Sunday" */
 export const weekdayName = (date: LocalDate) => format(date, { weekday: "long" });
+
+/** "Monday", or "Mon" where there is little space. */
+export const nameOfWeekday = (weekday: Weekday, style: "long" | "short" = "long") =>
+  format(addDays("2026-01-04", weekday), { weekday: style }); // The day before a Monday.
+
+/** "Monday and Thursday", "Mon, Thu" or "Every day". Null when there are none. */
+export function describeWeekdays(weekdays: Weekday[], style: "long" | "short" = "long") {
+  if (weekdays.length === 0) return null;
+  if (weekdays.length === WEEKDAYS.length) return "Every day";
+  const names = weekdays.map((weekday) => nameOfWeekday(weekday, style));
+  if (style === "short") return names.join(", ");
+  return new Intl.ListFormat(LOCALE, { type: "conjunction" }).format(names);
+}
 
 /** "27 December" */
 export const dayAndMonth = (date: LocalDate) => format(date, { day: "numeric", month: "long" });
