@@ -22,7 +22,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npm run db:start
-      - run: npx playwright test zz-look logging screens.test.ts:136 --project iphone --trace off --retries 0
+      - run: npx playwright test zz-look --project iphone --trace off --retries 0 --workers 4
         env:
           LOOK: 1
       - if: failure()

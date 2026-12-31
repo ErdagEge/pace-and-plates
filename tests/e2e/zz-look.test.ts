@@ -5,141 +5,145 @@ import { test } from "./support";
 
 /** Only for one run on GitHub: what WebKit does when the scripts of a page do not arrive. */
 
-const look = (page: Page) =>
-  page.evaluate(() => {
-    const main = document.querySelector("body > main");
-    const style = main && getComputedStyle(main);
-    return [
-      `${Math.round(performance.now())} ms`,
-      location.pathname,
-      document.readyState,
-      `wrapper holds ${document.querySelector("body > .peer")?.childNodes.length}`,
-      `message ${style?.display} ${style?.visibility}`,
-      `timeline ${Math.round(Number(document.timeline.currentTime))}`,
-      ...document
-        .getAnimations()
-        .map(
-          (animation) =>
-            `${(animation as CSSAnimation).animationName} ${animation.playState} ${Math.round(Number(animation.currentTime))}`,
-        ),
-      `fonts ${document.fonts.status}`,
-      `frames ${(window as unknown as { frames_?: number }).frames_}`,
-    ].join(" | ");
-  });
+const say = (...lines: unknown[]) => console.log(lines.join(" | "));
 
-async function report(page: Page, lines: string[]) {
-  const visible = await page
-    .getByRole("heading", { name: "This takes longer than usual" })
-    .isVisible();
-  const picture = (await page.screenshot()).length;
-  lines.push(`${await look(page)} | found ${visible} | picture ${picture} bytes`);
+/** Whatever takes too long is an answer as well. */
+const within = <T>(work: Promise<T>, ms = 4000): Promise<T | string> =>
+  Promise.race([
+    work,
+    new Promise<string>((resolve) => setTimeout(() => resolve(`nothing in ${ms} ms`), ms)),
+  ]).catch((error: Error) => `error: ${error.message.split("\n")[0]}`);
+
+const look = (page: Page) =>
+  within(
+    page.evaluate(() => {
+      const main = document.querySelector("body > main");
+      const style = main && getComputedStyle(main);
+      const scripts = performance
+        .getEntriesByType("resource")
+        .filter(({ name }) => name.includes(".js")) as PerformanceResourceTiming[];
+      return [
+        `${Math.round(performance.now())} ms`,
+        location.pathname + location.search,
+        document.readyState,
+        `wrapper holds ${document.querySelector("body > .peer")?.childNodes.length}`,
+        `message ${style?.display} ${style?.visibility}`,
+        `timeline ${Math.round(Number(document.timeline.currentTime))}`,
+        `scripts ${scripts.length}, sizes ${scripts.map((one) => one.decodedBodySize).join(" ")}`,
+      ].join(" | ");
+    }),
+  );
+
+const paint = async (page: Page) => {
+  const picture = await within(page.screenshot(), 3000);
+  return `picture ${typeof picture === "string" ? picture : picture.length}`;
+};
+
+function follow(page: Page) {
+  const counted = new Map<string, number>();
+  const count = (what: string, url: string) => {
+    if (url.includes(".js")) counted.set(what, (counted.get(what) ?? 0) + 1);
+  };
+  page.on("request", (request) => count("asked", request.url()));
+  page.on("response", (response) =>
+    count(
+      `status ${response.status()}${response.fromServiceWorker() ? " worker" : ""}`,
+      response.url(),
+    ),
+  );
+  page.on("requestfinished", (request) => count("arrived", request.url()));
+  page.on("requestfailed", (request) =>
+    count(`failed: ${request.failure()?.errorText}`, request.url()),
+  );
+  return () => {
+    const text = [...counted].map(([what, times]) => `${what} ${times}`).join(", ");
+    counted.clear();
+    return text || "no requests";
+  };
 }
 
 if (process.env.LOOK) {
-  for (const how of ["route", "patience", "requests"] as const) {
-    for (const watching of ["every second", "once after 8 s", "with frames"] as const) {
-      test(`look: ${how}, ${watching}`, async ({ page, servers }) => {
-        const lines: string[] = [];
-        const asked: string[] = [];
-        page.on("request", (request) => {
-          if (request.url().includes(".js")) asked.push("asked");
-        });
-        page.on("requestfinished", (request) => {
-          if (request.url().includes(".js")) asked.push("arrived");
-        });
-        page.on("requestfailed", (request) => {
-          if (request.url().includes(".js")) asked.push(`failed ${request.failure()?.errorText}`);
-        });
-        if (watching === "with frames") {
-          await page.addInitScript(() => {
-            const counted = window as unknown as { frames_: number };
-            counted.frames_ = 0;
-            const next = () => {
-              counted.frames_++;
-              requestAnimationFrame(next);
-            };
-            requestAnimationFrame(next);
-          });
-        }
-        let isLost = true;
-        if (how === "route") {
-          await page.route("**/*.js", (route) => (isLost ? undefined : route.continue()));
-        } else servers.app.lose(how, ".js");
+  test.describe.configure({ timeout: 60_000 });
 
-        await page.goto("/", { waitUntil: "commit" });
-        if (watching === "every second") {
-          for (let second = 0; second < 12; second++) {
-            await page.waitForTimeout(1000);
-            lines.push(await look(page));
-          }
-        } else await page.waitForTimeout(8000);
-        await report(page, lines);
-        for (const what of new Set(asked)) {
-          lines.push(`requests ${what}: ${asked.filter((one) => one === what).length}`);
-        }
-        lines.push(await page.locator("body").ariaSnapshot());
-
-        isLost = false;
-        servers.app.restore();
-        const clicked = await page
-          .getByRole("link", { name: "Load again" })
-          .click({ timeout: 4000 })
-          .then(() => "clicked")
-          .catch((error: Error) => error.message.split("\n").slice(0, 4).join(" / "));
-        await page.waitForTimeout(3000);
-        lines.push(`load again: ${clicked}, then ${page.url()} ${await look(page)}`);
-        console.log(`\n=== ${how}, ${watching}\n${lines.join("\n")}`);
-      });
+  test("look: scripts wait forever", async ({ page, servers }) => {
+    const name = "WAIT";
+    const requests = follow(page);
+    servers.app.lose("patience", ".js");
+    await page.goto("/", { waitUntil: "commit" });
+    for (let second = 0; second < 9; second++) {
+      await page.waitForTimeout(1000);
+      say(name, await look(page));
     }
+    say(name, await paint(page), requests());
+    servers.app.restore();
+    await page.waitForTimeout(1500);
+    say(name, "after the requests ended", await look(page), await paint(page), requests());
+  });
+
+  const ways: Record<string, (page: Page) => Promise<unknown>> = {
+    link: (page) => page.getByRole("link", { name: "Load again" }).click(),
+    "link to ?again": async (page) => {
+      const link = page.getByRole("link", { name: "Load again" });
+      await link.evaluate((element) => element.setAttribute("href", "?again"));
+      await link.click();
+    },
+    "location.reload": (page) => page.evaluate(() => location.reload()),
+  };
+  for (const [way, loadAgain] of Object.entries(ways)) {
+    test(`look: again with ${way}`, async ({ page, servers }) => {
+      const name = `AGAIN ${way}`;
+      const requests = follow(page);
+      page.on("console", (message) => {
+        if (!message.text().startsWith("Failed to load")) say(name, message.text().slice(0, 200));
+      });
+      servers.app.lose("requests", ".js");
+      await page.goto("/", { waitUntil: "commit" });
+      await page.waitForTimeout(6000);
+      say(name, "before", await look(page), requests());
+      servers.app.restore();
+      say(name, "click", await within(loadAgain(page).then(() => "done")));
+      for (const wait of [1000, 2000, 4000]) {
+        await page.waitForTimeout(wait);
+        say(name, page.url().replace(/^.*:\d+/, ""), await look(page), requests());
+      }
+      await page.goto("/sign-in", { waitUntil: "commit" });
+      await page.waitForTimeout(2000);
+      say(name, "another address", await look(page), requests());
+    });
   }
 
-  test("look: a page of its own", async ({ page }) => {
-    const lines: string[] = [];
-    const server = createServer((request, response) => {
-      if (request.url!.endsWith(".js")) return; // Never an answer.
-      const text = request.url === "/text" ? "Words to look at. ".repeat(30) : "";
-      const script = request.url === "/plain" ? "" : '<script async src="/held.js"></script>';
-      response.writeHead(200, { "content-type": "text/html" });
-      response.end(`<!doctype html><html><head><title>.</title><style>
-        @keyframes seen { from { visibility: hidden } } @keyframes fade { from { opacity: 0 } }
-        #a { animation: seen 1ms 2s backwards } #b { animation: fade 1ms 2s backwards }
-        </style>${script}</head><body><p>${text}</p><h1 id="a">One</h1><h1 id="b">Two</h1></body></html>`);
-    });
-    await new Promise<void>((resolve) => void server.listen(0, () => resolve()));
-    for (const path of ["/plain", "/held", "/text"]) {
-      await page.goto(`http://localhost:${(server.address() as AddressInfo).port}${path}`, {
+  const icon = (size: number) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`;
+  const pages: Record<string, { script?: string; main: string }> = {
+    "no script": { script: "", main: "<h1>One</h1>" },
+    "script waits": { main: "<h1>One</h1>" },
+    "script waits, icon of 48": { main: `${icon(48)}<h1>One</h1>` },
+    "script waits, icon of 24": { main: `${icon(24)}<h1>One</h1>` },
+    "script waits, 250 letters": { main: `<h1>One</h1><p>${"abcde ".repeat(50)}</p>` },
+    "script waits, visible paragraph first": { main: "<h1>One</h1></main><p>Two</p><main>" },
+  };
+  for (const [what, { script, main }] of Object.entries(pages)) {
+    test(`look: own page, ${what}`, async ({ page }) => {
+      const name = `OWN ${what}`;
+      const server = createServer((request, response) => {
+        if (request.url!.endsWith(".js")) return; // Never an answer.
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(`<!doctype html><html><head><title>.</title><style>
+          @keyframes seen { from { visibility: hidden } } main { animation: seen 1ms 2s backwards }
+          </style>${script ?? '<script async src="/held.js"></script>'}</head>
+          <body><main>${main}</main></body></html>`);
+      });
+      await new Promise<void>((resolve) => void server.listen(0, () => resolve()));
+      await page.goto(`http://localhost:${(server.address() as AddressInfo).port}/`, {
         waitUntil: "commit",
       });
-      for (const wait of [1000, 2500, 3000]) {
+      for (const wait of [1000, 2500]) {
         await page.waitForTimeout(wait);
-        lines.push(
-          `${path} ${await page.evaluate(() => {
-            const of = (id: string) => getComputedStyle(document.getElementById(id)!);
-            return `${Math.round(performance.now())} ms ${document.readyState} visibility ${of("a").visibility} opacity ${of("b").opacity} timeline ${Math.round(Number(document.timeline.currentTime))}`;
-          })} picture ${(await page.screenshot()).length} bytes`,
-        );
+        say(name, await look(page));
       }
-    }
-    server.closeAllConnections();
-    server.close();
-    console.log(`\n=== a page of its own\n${lines.join("\n")}`);
-  });
-
-  test("look: where Tab goes", async ({ page }) => {
-    await page.goto("about:blank");
-    await page.setContent(`<button id="first">first</button><form onsubmit="return false">
-      <input id="field"><button id="tick">tick</button></form><button id="last">last</button>`);
-    const lines: string[] = [];
-    for (const how of ["stay", "blur", "tick"]) {
-      await page.locator("#field").focus();
-      await page.evaluate((how) => {
-        const field = document.querySelector<HTMLElement>("#field")!;
-        if (how === "blur") field.blur();
-        if (how === "tick") document.querySelector<HTMLElement>("#tick")!.focus();
-      }, how);
-      await page.keyboard.press("Tab");
-      lines.push(`${how}: Tab goes to ${await page.evaluate(() => document.activeElement?.id)}`);
-    }
-    console.log(`\n=== where Tab goes\n${lines.join("\n")}`);
-  });
+      say(name, await paint(page), await look(page));
+      server.closeAllConnections();
+      server.close();
+    });
+  }
 }
