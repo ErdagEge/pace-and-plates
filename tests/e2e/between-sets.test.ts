@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   appIsOnDevice,
   expect,
@@ -110,6 +110,49 @@ test("the next workout shows 11/10/8 and fills it in, and only ticked sets count
   for (const reps of ["11 reps", "10 reps", "8 reps"]) {
     await expect(page.getByText(reps)).toBeVisible();
   }
+});
+
+test("typing replaces a value that was filled in", async ({ page, athlete, hasTouch }) => {
+  const touch = (field: Locator) => (hasTouch ? field.tap() : field.click());
+  await signIn(page, athlete);
+  await start(page);
+  await log(page, PRESS, "11", "10", "8");
+  await finish(page);
+  await openToday(page);
+  await start(page);
+
+  // Nothing is lost by looking into a field.
+  const first = setRow(page, PRESS, "Set 1");
+  await touch(first.load);
+  await touch(first.reps);
+  await expect(first.load).toHaveValue("24");
+  await touch(first.done);
+  await expect(first.reps).toHaveValue("11");
+
+  const second = setRow(page, PRESS, "Set 2");
+  await touch(second.reps);
+  await page.keyboard.type("12");
+  await expect(second.reps).toHaveValue("12");
+  await touch(second.load);
+  await page.keyboard.type("26");
+  await touch(second.done);
+  await expect(page.getByText("2 of 17 sets done")).toBeVisible();
+
+  // Someone who does not know the load leaves the field empty.
+  const third = setRow(page, PRESS, "Set 3");
+  await touch(third.load);
+  await page.keyboard.press("Backspace");
+  await touch(third.reps);
+  await page.keyboard.type("9");
+  await expect(third.load).toHaveValue("");
+  await touch(third.done);
+  const typed = [
+    { load_kg: 26, reps: 12 },
+    { load_kg: null, reps: 9 },
+  ];
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual(expect.arrayContaining(typed));
 });
 
 test("the rest timer is right after the phone was locked and after the app was closed", async ({

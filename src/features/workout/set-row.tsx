@@ -190,7 +190,7 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
                 enterKeyHint="next"
                 isFilledIn={typed.load === undefined}
                 value={load}
-                onChange={(event) => type({ load: event.target.value })}
+                onType={(load) => type({ load })}
               />
             )}
             <SetField
@@ -203,7 +203,7 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
               placeholder={describeReps(set) ?? undefined}
               isFilledIn={typed.reps === undefined}
               value={reps}
-              onChange={(event) => type({ reps: event.target.value })}
+              onType={(reps) => type({ reps })}
             />
           </>
         )}
@@ -245,23 +245,55 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
   );
 }
 
-type SetFieldProps = ComponentProps<"input"> & {
+type SetFieldProps = Omit<ComponentProps<"input">, "value" | "onChange"> & {
   isDone: boolean;
   /** Nobody has typed it, so it should not look like something that is recorded. */
   isFilledIn: boolean;
+  value: string;
+  onType: (text: string) => void;
 };
 
-function SetField({ isDone, isFilledIn, ...props }: SetFieldProps) {
+/**
+ * While someone is in a field, a value that was filled in is only its placeholder. So the first
+ * digit replaces it in every browser, wherever the tap puts the cursor.
+ */
+function SetField({
+  isDone,
+  isFilledIn,
+  value,
+  placeholder,
+  onType,
+  onBlur,
+  onKeyDown,
+  ...props
+}: SetFieldProps) {
+  const [isFocused, setIsFocused] = useState(false);
+  const isSuggestion = isFilledIn && !isDone && value !== "";
+  const isReplaced = isSuggestion && isFocused;
   return (
     <input
       autoComplete="off"
-      // Typing replaces the value that was filled in.
-      onFocus={(event) => event.currentTarget.select()}
+      value={isReplaced ? "" : value}
+      placeholder={isReplaced ? value : placeholder}
+      onChange={(event) => onType(event.target.value)}
+      onFocus={(event) => {
+        setIsFocused(true);
+        event.currentTarget.select();
+      }}
+      onBlur={(event) => {
+        setIsFocused(false);
+        onBlur?.(event);
+      }}
+      onKeyDown={(event) => {
+        // Someone who does not know the load can delete it.
+        if (isReplaced && event.key === "Backspace") onType("");
+        onKeyDown?.(event);
+      }}
       className={cn(
         "h-12 w-full min-w-0 rounded-xl border text-center font-heading text-xl font-bold tabular-nums",
         "placeholder:font-medium placeholder:text-muted-foreground aria-invalid:border-destructive",
         isDone ? "border-transparent bg-transparent" : "border-input bg-card",
-        !isDone && isFilledIn && "font-medium text-muted-foreground",
+        isSuggestion && "font-medium text-muted-foreground",
       )}
       {...props}
     />

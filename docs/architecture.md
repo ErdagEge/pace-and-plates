@@ -158,7 +158,10 @@ Two cases are easy to get wrong. While another edit of the same thing waits to b
 
 **Loading ahead.** Next.js likes to fetch the pages behind visible links. All links come from `src/ui/link.tsx`, which switches that off, and lint refuses the ones of Next.js. The pages are here anyway, and loading ahead did harm: with version 16.5.3 the next screen stays empty for good when someone taps a link while its page is under way and that request fails. The worker used to refuse such requests, so this could happen on the first visit, in the moment it took over.
 
-**Empty screens.** When nothing has appeared after five seconds, the root layout offers to load the page again (`src/ui/never-empty.tsx`), because an app on the Home Screen has no button for that. It works without any script, since a missing one can be the reason.
+**Empty screens.** When nothing has appeared after five seconds, the root layout offers to load the page again (`src/ui/never-empty.tsx`), because an app on the Home Screen has no button for that. It works without any script, since a missing one can be the reason. That can only happen on a first visit, because later all scripts come from the device. WebKit is peculiar there in two ways:
+
+- While scripts are on their way, it draws nothing until the page has something of a certain size to show. That is why the message has an icon.
+- When the script gets lost that Next.js announces with `<link rel="preload">`, it fails again at once whenever the page is loaded, without a request, until the page is closed. A second script element with the same address fails as well. That is why the message says to close the app.
 
 **Updates.** The browser looks for a new version when the app is opened. The app also looks when it becomes visible, at most once an hour. A new version downloads in the background and then waits. It starts when the app is opened the next time, or with the "Update" button, which never appears during an active workout. Safari can start a waiting version without sending `activate`, so old versions are also removed whenever a page is opened.
 
@@ -241,6 +244,6 @@ Forest on charcoal is 2.1:1 and lime on warm white is 1.1:1, so neither pair may
 | Update (`tests/update`) | A release that arrives in the middle of a workout, [see above](#the-update-check). On GitHub the phone runs WebKit |
 | Live (`tests/live`) | After a release, the app at its real address with two temporary accounts: a workout with a lost connection, privacy, closed sign-ups and the security headers. See [Releases](#releases) |
 
-`tests/e2e/servers.ts` stands between each browser and the two real servers, the app and the database. A test can switch them off for one device, lose single requests or answers, and put a new version of the app online. Use this to take a connection away. Playwright's own ways, `page.route` and `setOffline`, do not work in WebKit once a service worker answers ([issue 42775](https://github.com/microsoft/playwright/issues/42775)).
+`tests/e2e/servers.ts` stands between each browser and the two real servers, the app and the database. A test can switch them off for one device, lose single requests or answers, leave requests without an answer for good, and put a new version of the app online. Use this to take a connection away. Playwright's own ways, `page.route` and `setOffline`, do not work in WebKit once a service worker answers ([issue 42775](https://github.com/microsoft/playwright/issues/42775)).
 
 GitHub runs everything except the live tests on each push. The repository is public, so test reports are too: use invented data only.
