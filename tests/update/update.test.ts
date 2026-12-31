@@ -16,6 +16,7 @@ import { startServers, type Servers } from "../e2e/servers";
 import {
   appIsOnDevice,
   expect,
+  finishWorkout,
   goOffline,
   goOnline,
   newVersionIsWaiting,
@@ -208,8 +209,7 @@ test("a release keeps a workout in progress and everything saved before", async 
   await expect.poll(async () => (await logged())?.map(({ reps }) => reps)).toEqual([11, 9, 8, 12]);
   await onPhone.reload();
   await expect(setRow(onPhone, PRESS, "Set 2").reps).toHaveValue("9");
-  await onPhone.getByRole("button", { name: "Finish workout" }).click();
-  await onPhone.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(onPhone);
   await expect(onPhone.getByText("4 of 17 sets in")).toBeVisible();
   const workouts = robin.client.from("sessions").select("name, status").gt("started_at", start);
   await expect

@@ -1,4 +1,12 @@
-import { expect, LONGER_THAN_A_DOUBLE_TAP, savedOnServer, setRow, signIn, test } from "./support";
+import {
+  expect,
+  finishWorkout,
+  LONGER_THAN_A_DOUBLE_TAP,
+  savedOnServer,
+  setRow,
+  signIn,
+  test,
+} from "./support";
 
 const PRESS = "Incline dumbbell press";
 
@@ -57,8 +65,7 @@ test("bodyweight sets need no load", async ({ page }) => {
   await pushUps.reps.fill("18");
   await pushUps.done.click();
   // At once, before the tick is on the screen. It counts all the same.
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page).toHaveURL(/\/training\/session/);
   await expect(page.getByText("Bodyweight")).toBeVisible();
   await expect(page.getByText("18 reps")).toBeVisible();

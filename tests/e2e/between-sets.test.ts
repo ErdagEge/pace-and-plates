@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   appIsOnDevice,
   expect,
+  finishWorkout,
   goOffline,
   goOnline,
   LONGER_THAN_A_DOUBLE_TAP,
@@ -37,8 +38,7 @@ async function log(page: Page, name: string, ...results: string[]) {
 }
 
 async function finish(page: Page) {
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page).toHaveURL(/\/training\/session/);
 }
 

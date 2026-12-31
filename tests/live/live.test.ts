@@ -7,6 +7,7 @@ import { SYNCED_TABLES } from "../../src/data/sync/protocol";
 import {
   appIsOnDevice,
   expect,
+  finishWorkout,
   savedOnServer,
   saveProgram,
   setRow,
@@ -75,8 +76,7 @@ test("a workout gets through a lost connection", async ({ page, context }) => {
   await page.reload();
   await press(2).reps.fill("10");
   await press(2).done.click();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page.getByText("only on this device")).toBeVisible();
   expect((await savedOnServer(athlete)).sets).toEqual([first]);
 

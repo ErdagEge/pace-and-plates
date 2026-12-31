@@ -1,7 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { Account } from "../../fixtures/local-supabase";
 import type { Servers } from "./servers";
-import { expect, expectUsable, saveProgram, setRow, signIn, submitSignIn, test } from "./support";
+import {
+  expect,
+  expectUsable,
+  finishWorkout,
+  saveProgram,
+  setRow,
+  signIn,
+  submitSignIn,
+  test,
+} from "./support";
 
 test.setTimeout(60_000);
 
@@ -267,8 +276,7 @@ async function checkTraining(
   await expectUsable(page, "Training");
 
   await page.getByRole("link", { name: "Resume" }).click();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page.getByText("10 reps")).toBeVisible();
   await expectUsable(page, "finished workout");
 
@@ -326,8 +334,7 @@ async function checkBetweenSets(
   await page.getByRole("button", { name: "Add 1 exercise" }).click();
   await expect(page.getByRole("heading", { level: 1, name: workout })).toBeVisible();
   // The rest timer lies on top, and everything can still be reached.
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page.getByText(/^1 of \d+ sets in/)).toBeVisible();
   await expect(page.getByText("Skipped", { exact: true })).toBeVisible();
   await expectUsable(page, "finished workout with a skipped set");

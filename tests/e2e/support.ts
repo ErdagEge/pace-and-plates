@@ -117,6 +117,11 @@ export async function pressSignOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).click();
 }
 
+export async function finishWorkout(page: Page) {
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+}
+
 /** From here on the app opens without its server. */
 export async function appIsOnDevice(page: Page) {
   await expect

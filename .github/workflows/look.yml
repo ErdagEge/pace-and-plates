@@ -22,8 +22,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npm run db:start
-      - run: npx playwright test zz-look --project iphone --trace off --retries 0 --workers 4
+      - run: npx playwright test zz-look offline --project iphone --trace off --retries 0 --workers 4
         env:
           LOOK: 1
+          PW_TEST_SCREENSHOT_NO_FONTS_READY: 1
       - if: failure()
         run: cat test-results/*/error-context.md
