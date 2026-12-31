@@ -42,7 +42,8 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | A superset takes turns and rests after its last exercise. Sets are added, skipped, taken back and counted as warm-ups. A blank workout is put together without a connection | Passed |
 | The screen stays on when someone wants that, and a phone that refuses is explained | Passed with a stand-in for the phone |
 | Everything from steps 1 to 3 again on the new code: 59 browser tests at each of the three sizes, 122 database tests, 189 unit tests | Passed |
-| The version online is replaced by the new one in the middle of a workout. New: last time's results are there without a connection afterwards, and a phone that still has the old app can train with the changed database | Passed |
+| The same 59 browser tests in WebKit, the engine behind Safari, on GitHub | 58 passed. One only runs in Chromium |
+| The version online is replaced by the new one in the middle of a workout. New: last time's results are there without a connection afterwards, and a phone that still has the old app can train with the changed database | Passed. On GitHub the phone runs WebKit |
 | On a network that accepts every request and never answers, the app opens from the device, logs a set and finishes the workout. Everything uploads later | Passed |
 | By hand: three devices change one plan or log one workout at random, with lost answers in between | Passed, 150 of 150 |
 | By hand: nothing on Today, Training and the workout moves after the page has opened. The version online still shows the jump on Training | Passed |
