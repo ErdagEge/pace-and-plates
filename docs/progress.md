@@ -1,8 +1,8 @@
 # Progress
 
-**Current phase:** Phase 1. Steps 1 to 3 of 6 are online, step 3 since 29 December 2026. Step 4 is finished and not online yet.
+**Current phase:** Phase 1. Steps 1 to 4 of 6 are finished and online, step 4 since 31 December 2026.
 
-**Next task:** Put step 4 online as soon as Ege agrees ([Releases](architecture.md#releases)). The database changes first, with one new column. Then [step 5](plan.md#step-5-the-rest-of-your-week).
+**Next task:** [Step 5](plan.md#step-5-the-rest-of-your-week). Ege tries step 4 on the iPhone, and what that shows comes first.
 
 ## What works today
 
@@ -14,7 +14,7 @@
 
 **Without a connection.** The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. What was typed and not saved survives a refresh, in a workout as well as in a form. When two devices changed the same program, what fits together is combined. Where they contradict each other, both versions are shown and one is chosen. A new version of the app starts only between workouts.
 
-**Online:** all of this except step 4. Only Ege has an account there, and sign-ups are off. On Ege's iPhone the app opens from the Home Screen, also without a connection.
+**Online:** all of this. Only Ege has an account there, and sign-ups are off. On Ege's iPhone the app opens from the Home Screen, also without a connection.
 
 ## Phase 1 tasks
 
@@ -32,7 +32,7 @@
 
 GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
 
-**Step 4, 31 December 2026.** On this machine. It is not online yet.
+**Step 4, 31 December 2026.** On this machine, before it went online.
 
 | Check | Result |
 | --- | --- |
@@ -46,12 +46,12 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | The version online is replaced by the new one in the middle of a workout. New: last time's results are there without a connection afterwards, and a phone that still has the old app can train with the changed database | Passed. On GitHub the phone runs WebKit |
 | On a network that accepts every request and never answers, the app opens from the device, logs a set and finishes the workout. Everything uploads later | Passed |
 | By hand: three devices change one plan or log one workout at random, with lost answers in between | Passed, 150 of 150 |
-| By hand: nothing on Today, Training and the workout moves after the page has opened. The version online still shows the jump on Training | Passed |
+| By hand: nothing on Today, Training and the workout moves after the page has opened. The version from step 3 still shows the jump on Training | Passed |
 | By hand: two years of training, 416 workouts. In a browser slowed down six times, ticking a set takes up to 0.3 seconds, and 0.2 with a short history. The first download on a new device takes 4 seconds, or 33 when slowed down | Passed |
 | By hand: the sound, recorded from the app: three clean notes, not too loud | Passed |
 | By hand: after the upgrade the database is built exactly like a new one | Passed |
 
-**A rare fault found and corrected.** Twice, an automatic test found the next screen empty after a tap. The cause is in Next.js, which loads screens ahead: when someone taps while such a request is under way and it then fails, the screen stays empty until the app is opened again. Nothing is lost. The version online has it as well, on the first visit while the app is being stored on the device. When the moment is forced, the old code fails every time and the new one never. Should a screen ever stay empty for another reason, it offers to load again after five seconds. When a script gets lost on the very first visit, that does not help in Safari, so the message also says to close the app and open it again.
+**A rare fault found and corrected.** Twice, an automatic test found the next screen empty after a tap. The cause is in Next.js, which loads screens ahead: when someone taps while such a request is under way and it then fails, the screen stays empty until the app is opened again. Nothing is lost. The version from step 3 has it as well, on the first visit while the app is being stored on the device. When the moment is forced, the old code fails every time and the new one never. Should a screen ever stay empty for another reason, it offers to load again after five seconds. When a script gets lost on the very first visit, that does not help in Safari, so the message also says to close the app and open it again.
 
 **Not run:** the sound, the screen that stays on, logging with the on-screen keyboard and updating the app on a real iPhone. A screen reader.
 
@@ -180,6 +180,7 @@ None yet.
 - 28 December 2026: no problems on the iPhone. Step 3 can start.
 - 29 December 2026: step 3 can go online.
 - 31 December 2026: step 4 can start.
+- 31 December 2026: step 4 can go online.
 
 ## Known issues
 
