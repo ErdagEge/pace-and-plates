@@ -1,7 +1,6 @@
-import { expect, savedOnServer, setRow, signIn, test } from "./support";
+import { expect, LONGER_THAN_A_DOUBLE_TAP, savedOnServer, setRow, signIn, test } from "./support";
 
 const PRESS = "Incline dumbbell press";
-const LONGER_THAN_A_DOUBLE_TAP = 450;
 
 test.beforeEach(async ({ page, athlete }) => {
   await signIn(page, athlete);
@@ -152,6 +151,22 @@ test("the keyboard is enough", async ({ page }) => {
   await expect(first.load).toHaveValue("26");
   await page.keyboard.press("Tab");
   await expect(first.done).toBeFocused();
+
+  // The options of the next set, and back to where they were opened.
+  const options = page.getByRole("button", { name: "Options for set 2" }).first();
   await page.keyboard.press("Tab");
-  await expect(setRow(page, PRESS, "Set 2").load).toBeFocused();
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Skip this set" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: PRESS }).getByText("Skipped")).toBeVisible();
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Undo skipping set 2" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(setRow(page, PRESS, "Set 3").load).toBeFocused();
 });

@@ -1,15 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ComponentProps } from "react";
 import { startWorkout } from "@/data/local/workouts";
 import { useSignedIn } from "@/features/account/signed-in";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
+import { Link } from "@/ui/link";
 
 type StartButtonProps = {
-  workout: { id: string; name: string };
+  /** A planned one. Without it the workout starts blank. */
+  workout?: { id: string; name: string };
   look?: ComponentProps<typeof Button>["look"];
   size?: ComponentProps<typeof Button>["size"];
 };
@@ -22,7 +23,7 @@ export function StartButton({ workout, look, size }: StartButtonProps) {
   async function start() {
     setState("starting");
     try {
-      router.push(`/workout?id=${await startWorkout(db, workout.id, timeZone)}`);
+      router.push(`/workout?id=${await startWorkout(db, workout?.id ?? null, timeZone)}`);
     } catch {
       setState("failed");
     }
@@ -31,7 +32,13 @@ export function StartButton({ workout, look, size }: StartButtonProps) {
   return (
     <div>
       <Button look={look} size={size} disabled={state === "starting"} onClick={() => void start()}>
-        Start<span className="sr-only"> {workout.name}</span>
+        {workout ? (
+          <>
+            Start<span className="sr-only"> {workout.name}</span>
+          </>
+        ) : (
+          "Start a blank workout"
+        )}
       </Button>
       {state === "failed" && (
         <p role="alert" className="mt-1 text-sm">

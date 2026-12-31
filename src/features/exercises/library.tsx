@@ -2,10 +2,10 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { isOwn, listExercises } from "@/data/local/library";
 import { useSignedIn } from "@/features/account/signed-in";
 import { BackLink } from "@/ui/back-link";
+import { Link } from "@/ui/link";
 import { PageTitle } from "@/ui/page-title";
 import { ExerciseBrowser, ExerciseName } from "./exercise-browser";
 

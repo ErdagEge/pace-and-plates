@@ -99,6 +99,12 @@ const tablesWithPersonalData = (sql: Sql) => sql<Table[]>`
     and attnum > 0 and not attisdropped
   group by attrelid having 'user_id' = any (array_agg(attname))`;
 
+/** The sets that someone did after a moment, as the server has them. */
+async function setsSince({ client }: Account, start: string) {
+  const sets = client.from("session_sets").select("load_kg, reps");
+  return (await sets.gt("completed_at", start).order("completed_at")).data;
+}
+
 /** Everything people saved, as text. New tables, columns and built-in exercises are left out. */
 async function savedRows(sql: Sql, tables: Table[]) {
   const rows = await Promise.all(
@@ -127,10 +133,7 @@ test("a release keeps a workout in progress and everything saved before", async 
   const robin = await signedIn(DEMO_ACCOUNTS[0]!);
   const [online, next] = [await versionOf(APP_ONLINE), await versionOf(NEXT_APP)];
   const start = new Date().toISOString();
-  const logged = async () => {
-    const sets = robin.client.from("session_sets").select("load_kg, reps");
-    return (await sets.gt("completed_at", start).order("completed_at")).data;
-  };
+  const logged = () => setsSince(robin, start);
 
   // The version that is online. One set is logged on both devices, so the laptop has a question.
   await signIn(phone.page, robin);
@@ -188,6 +191,8 @@ test("a release keeps a workout in progress and everything saved before", async 
   await onPhone.getByRole("link", { name: "Resume" }).click();
   await expect(onPhone.getByText("4 of 17 sets done")).toBeVisible();
   await expect(setRow(onPhone, ROW, "Set 2").reps).toHaveValue("7");
+  // The results come from workouts that the old version stored.
+  await expect(onPhone.getByText(/^Last time/).first()).toBeVisible();
   await expect(onPhone.getByText("On this device")).toBeVisible();
   await goOnline(phone.context, phone.servers);
   await expect.poll(logged).toHaveLength(4);
@@ -210,4 +215,15 @@ test("a release keeps a workout in progress and everything saved before", async 
   await expect
     .poll(async () => (await workouts).data)
     .toEqual([{ name: "Upper Body A", status: "completed" }]);
+});
+
+test("a phone that was not updated yet can train with the changed database", async ({ phone }) => {
+  const { page } = phone;
+  const robin = await signedIn(DEMO_ACCOUNTS[0]!);
+  const start = new Date().toISOString();
+  await signIn(page, robin);
+  await expectVersion(page, await versionOf(APP_ONLINE));
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await log(page, PRESS, 1, "12");
+  await expect.poll(() => setsSince(robin, start)).toEqual([{ load_kg: 24, reps: 12 }]);
 });

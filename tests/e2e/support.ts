@@ -169,6 +169,9 @@ export async function goOnline(context: BrowserContext, servers: Servers) {
   }
 }
 
+/** The app takes two taps in less time for one. */
+export const LONGER_THAN_A_DOUBLE_TAP = 450;
+
 /** One set on the workout screen. */
 export function setRow(page: Page, exercise: string, name: string) {
   const group = page.getByRole("group", { name: exercise });

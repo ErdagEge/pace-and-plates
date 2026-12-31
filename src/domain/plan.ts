@@ -1,4 +1,4 @@
-import { describeLoad, type LoadType, type Units } from "./loads.ts";
+import { loadInText, type LoadType, type Units } from "./loads.ts";
 
 /** What a program asks for: sets, reps, loads, effort, rest and supersets. */
 
@@ -32,7 +32,8 @@ export type PlannedExercise = {
 };
 
 export type PlannedWorkout = {
-  program_workout_id: string;
+  /** Null for a blank workout, which starts without a plan. */
+  program_workout_id: string | null;
   name: string;
   exercises: PlannedExercise[];
 };
@@ -116,14 +117,11 @@ export const describePlan = (sets: Prescription[], loadType: LoadType, units: Un
   groupSets(sets)
     .map(({ count, set }) => {
       const reps = describeReps(set);
-      const load =
-        loadType === "bodyweight" ? null : describeLoad(set.target_load_kg, loadType, units);
+      const load = loadInText(set.target_load_kg, loadType, units);
       const effort = describeEffort(set);
       const label = set.kind === "warmup" ? `${count} warm-up` : `${count}`;
       const work = reps ? `${label} × ${reps}` : `${label} ${count === 1 ? "set" : "sets"}`;
-      return [load ? `${work} at ${load[0]!.toLowerCase()}${load.slice(1)}` : work, effort]
-        .filter(Boolean)
-        .join(", ");
+      return [load ? `${work} at ${load}` : work, effort].filter(Boolean).join(", ");
     })
     .join(", ");
 

@@ -157,7 +157,7 @@ async function summarize(
 const change = <T>(db: LocalDatabase, work: () => Promise<T>) =>
   db.transaction("rw", db.savedTogether, work);
 
-const nextPosition = (rows: { position: number }[]) =>
+export const nextPosition = (rows: { position: number }[]) =>
   Math.max(-1, ...rows.map(({ position }) => position)) + 1;
 
 type Texts = { name: string; notes: string | null };
@@ -254,7 +254,7 @@ export const orderWorkouts = (db: LocalDatabase, programId: string, ids: string[
     );
   });
 
-const NEW_EXERCISE_SETS = 3;
+export const NEW_EXERCISE_SETS = 3;
 export const EMPTY_SET: Prescription = {
   kind: "working",
   rep_min: null,

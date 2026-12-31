@@ -2,7 +2,6 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -19,6 +18,7 @@ import { useDraftKeys } from "@/features/forms/use-draft";
 import { StartButton, WorkoutInProgress } from "@/features/training/start-workout";
 import { BackLink } from "@/ui/back-link";
 import { Button } from "@/ui/button";
+import { Link } from "@/ui/link";
 import { PageTitle } from "@/ui/page-title";
 import { UserText } from "@/ui/user-text";
 import { Arrange } from "./arrange";

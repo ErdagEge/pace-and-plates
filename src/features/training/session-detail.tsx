@@ -1,7 +1,6 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadWorkout, type SessionExercise } from "@/data/local/workouts";
 import { clockTime, relativeDay } from "@/domain/calendar";
@@ -11,6 +10,7 @@ import { useSignedIn } from "@/features/account/signed-in";
 import { SetNumber } from "@/features/workout/set-number";
 import { BackLink } from "@/ui/back-link";
 import { Button } from "@/ui/button";
+import { Link } from "@/ui/link";
 import { Message } from "@/ui/message";
 import { PageTitle } from "@/ui/page-title";
 import { useToday } from "@/ui/use-today";
@@ -61,10 +61,11 @@ function ExerciseResult({ exercise }: { exercise: SessionExercise }) {
   const heading = <h2 className="text-xl wrap-anywhere">{exercise.exercise_name}</h2>;
 
   if (exercise.sets.every(({ status }) => status !== "completed")) {
+    const isSkipped = exercise.sets.every(({ status }) => status === "skipped");
     return (
       <section>
         {heading}
-        <p className="mt-1 text-muted-foreground">Not done</p>
+        <p className="mt-1 text-muted-foreground">{isSkipped ? "Skipped" : "Not done"}</p>
       </section>
     );
   }
@@ -88,7 +89,9 @@ function ExerciseResult({ exercise }: { exercise: SessionExercise }) {
                 </span>
               </>
             ) : (
-              <span className="text-muted-foreground">Not done</span>
+              <span className="text-muted-foreground">
+                {set.status === "skipped" ? "Skipped" : "Not done"}
+              </span>
             )}
           </li>
         ))}

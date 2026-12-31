@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Undo2 } from "lucide-react";
 import {
   useRef,
   useState,
@@ -17,57 +17,75 @@ import {
   type Performance,
   type SessionExercise,
 } from "@/data/local/workouts";
-import { loadNumber, loadUnitLabel, readLoad, readReps, type Typed } from "@/domain/loads";
+import { exactReps, type Result } from "@/domain/last-time";
+import { loadNumber, loadUnitLabel, readLoad, readReps } from "@/domain/loads";
 import { describeReps } from "@/domain/plan";
 import { useSignedIn } from "@/features/account/signed-in";
 import { cn } from "@/ui/cn";
-import { SetNumber, setLabel } from "./set-number";
-import { useFieldText } from "./use-field-text";
+import { setLabel } from "./set-number";
+import { SetOptions } from "./set-options";
+import { useTyped } from "./use-typed";
 
 export const SET_COLUMNS =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-2 px-2";
+  "grid grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-2 px-2";
 
 /** A tap this soon after a set changed is the same tap with a shaky thumb. */
-const DOUBLE_TAP = 400;
+export const DOUBLE_TAP = 400;
 
 type Problem = { field: "load" | "reps" | null; text: string };
 
-type SetRowProps = { exercise: SessionExercise; index: number; draft: SetDraft | undefined };
+type SetRowProps = {
+  exercise: SessionExercise;
+  index: number;
+  /** What the fields show until someone types something else. */
+  filled: Result;
+  /** Seconds to rest afterwards. */
+  rest: number;
+  isNext: boolean;
+  draft: SetDraft | undefined;
+};
 
-export function SetRow({ exercise, index, draft }: SetRowProps) {
+export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowProps) {
   const { db, profile } = useSignedIn();
   const { units } = profile;
   const set = exercise.sets[index]!;
-  const done = set.status === "completed";
+  const { status } = set;
+  const isDone = status === "completed";
   const name = setLabel(exercise.sets, index).long;
   const loadLabel = loadUnitLabel(exercise.load_type, units);
 
-  const savedLoad = set.load_kg === null ? "" : loadNumber(set.load_kg, units);
-  const savedReps = set.reps === null ? "" : String(set.reps);
-  const [load, setLoad] = useFieldText(savedLoad, done, draft?.load);
-  const [reps, setReps] = useFieldText(savedReps, done, draft?.reps);
+  const [typed, setTyped] = useTyped(set, draft);
   const [problem, setProblem] = useState<Problem | null>(null);
   const loadInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
   const changedAt = useRef(-DOUBLE_TAP);
 
-  function type(next: { load: string; reps: string }) {
-    setLoad(next.load);
-    setReps(next.reps);
+  const filledLoad = filled.load_kg === null ? "" : loadNumber(filled.load_kg, units);
+  const load = typed.load ?? filledLoad;
+  // Untouched text keeps the exact value behind it, which may have more decimals.
+  const loadRead =
+    load === filledLoad ? { ok: true as const, value: filled.load_kg } : readLoad(load, units);
+  const isOtherLoad = !loadRead.ok || loadRead.value !== filled.load_kg;
+  // The reps of last time say nothing about another load.
+  const filledReps = String(
+    (isOtherLoad && set.reps === null ? exactReps(set) : filled.reps) ?? "",
+  );
+  const reps = typed.reps ?? filledReps;
+
+  function type(next: { load?: string; reps?: string }) {
+    const all = { ...typed, ...next };
+    setTyped(all);
     setProblem(null);
     // A finished set shows what is saved, so its corrections are never kept half-typed.
-    if (!done) void db.drafts.put({ set_id: set.id, ...next });
+    if (!isDone) void db.drafts.put({ set_id: set.id, ...all });
   }
 
   function read(): Performance | Problem {
-    // Untouched text keeps the exact value behind it, which may have more decimals.
-    const typedLoad: Typed =
-      load === savedLoad ? { ok: true, value: set.load_kg } : readLoad(load, units);
-    const typedReps = readReps(reps);
-    if (!typedLoad.ok) return { field: "load", text: "Enter the load as a number, like 22.5." };
-    if (!typedReps.ok) return { field: "reps", text: "Enter the reps as a whole number." };
-    if (typedReps.value === null) return { field: "reps", text: "Enter how many reps you did." };
-    return { load_kg: typedLoad.value, reps: typedReps.value };
+    const repsRead = readReps(reps);
+    if (!loadRead.ok) return { field: "load", text: "Enter the load as a number, like 22.5." };
+    if (!repsRead.ok) return { field: "reps", text: "Enter the reps as a whole number." };
+    if (repsRead.value === null) return { field: "reps", text: "Enter how many reps you did." };
+    return { load_kg: loadRead.value, reps: repsRead.value };
   }
 
   async function store(work: Promise<unknown>) {
@@ -83,14 +101,17 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
     event.preventDefault();
     if (event.timeStamp - changedAt.current < DOUBLE_TAP) return;
 
-    const typed = read();
-    if ("text" in typed) {
-      setProblem(typed);
-      (typed.field === "load" ? loadInput : repsInput).current?.focus();
+    const result = read();
+    if ("text" in result) {
+      setProblem(result);
+      (result.field === "load" ? loadInput : repsInput).current?.focus();
       return;
     }
     changedAt.current = event.timeStamp;
-    void store(logSet(db, set.id, typed));
+    // Closes the keyboard of a phone, which would lie on top of the timer and the next set.
+    loadInput.current?.blur();
+    repsInput.current?.blur();
+    void store(logSet(db, set.id, result, rest));
   }
 
   function undo(event: MouseEvent) {
@@ -101,22 +122,20 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
 
   /** Saves a finished set that was edited. A planned set waits until it is ticked. */
   function correct() {
-    if (!done || (load === savedLoad && reps === savedReps)) return;
-    const typed = read();
-    if ("text" in typed) return setProblem({ ...typed, text: `Not changed. ${typed.text}` });
+    if (!isDone || (load === filledLoad && reps === filledReps)) return;
+    const result = read();
+    if ("text" in result) return setProblem({ ...result, text: `Not changed. ${result.text}` });
     // The same value in another spelling, such as "24,0".
-    if (typed.load_kg === set.load_kg) setLoad(savedLoad);
-    if (typed.reps === set.reps) setReps(savedReps);
-    if (typed.load_kg === set.load_kg && typed.reps === set.reps) return;
-    void store(correctSet(db, set.id, typed));
+    if (result.load_kg === set.load_kg && result.reps === set.reps) return setTyped({});
+    void store(correctSet(db, set.id, result));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter") return;
-    if (done) {
+    if (isDone) {
       event.preventDefault();
       event.currentTarget.blur(); // Leaving the field saves the correction.
-    } else if (event.currentTarget === loadInput.current && reps === "") {
+    } else if (event.currentTarget === loadInput.current) {
       event.preventDefault();
       repsInput.current?.focus();
     }
@@ -124,60 +143,83 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
 
   const problemId = `${set.id}-problem`;
   const shared = {
-    done,
+    isDone,
     onBlur: correct,
+    onKeyDown,
     "aria-describedby": problem ? problemId : undefined,
   };
 
   return (
-    <li>
+    <li id={set.id} aria-current={isNext ? "step" : undefined}>
       <form
         noValidate
         onSubmit={complete}
-        className={cn(SET_COLUMNS, "rounded-2xl py-1", done && "bg-accent")}
-      >
-        <SetNumber sets={exercise.sets} index={index} />
-        {loadLabel === null ? (
-          <span className="text-center text-sm text-muted-foreground">Bodyweight</span>
-        ) : (
-          <SetField
-            {...shared}
-            ref={loadInput}
-            aria-label={`${name}, ${loadLabel}`}
-            aria-invalid={problem?.field === "load" || undefined}
-            inputMode="decimal"
-            enterKeyHint="next"
-            value={load}
-            onChange={(event) => type({ load: event.target.value, reps })}
-            onKeyDown={onKeyDown}
-          />
+        className={cn(
+          SET_COLUMNS,
+          "rounded-2xl py-1.5",
+          isDone && "bg-accent",
+          isNext && "ring-2 ring-primary ring-inset",
         )}
-        <SetField
-          {...shared}
-          ref={repsInput}
-          aria-label={`${name}, reps`}
-          aria-invalid={problem?.field === "reps" || undefined}
-          inputMode="numeric"
-          enterKeyHint="done"
-          placeholder={describeReps(set) ?? undefined}
-          value={reps}
-          onChange={(event) => type({ load, reps: event.target.value })}
-          onKeyDown={onKeyDown}
-        />
-        <button
-          type={done ? "button" : "submit"}
-          aria-label={`${name} done`}
-          aria-pressed={done}
-          onClick={done ? undo : undefined}
-          className={cn(
-            "grid h-12 place-items-center rounded-xl border-2 transition-colors",
-            done
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-input text-muted-foreground hover:bg-accent",
-          )}
-        >
-          <Check aria-hidden className="size-6" strokeWidth={done ? 3.5 : 2} />
-        </button>
+      >
+        <SetOptions exercise={exercise} index={index} store={(work) => void store(work)} />
+        {status === "skipped" ? (
+          <p className="col-span-2 text-center text-muted-foreground">Skipped</p>
+        ) : (
+          <>
+            {loadLabel === null ? (
+              <span className="text-center text-sm text-muted-foreground">Bodyweight</span>
+            ) : (
+              <SetField
+                {...shared}
+                ref={loadInput}
+                aria-label={`${name}, ${loadLabel}`}
+                aria-invalid={problem?.field === "load" || undefined}
+                inputMode="decimal"
+                enterKeyHint="next"
+                isFilledIn={typed.load === undefined}
+                value={load}
+                onChange={(event) => type({ load: event.target.value })}
+              />
+            )}
+            <SetField
+              {...shared}
+              ref={repsInput}
+              aria-label={`${name}, reps`}
+              aria-invalid={problem?.field === "reps" || undefined}
+              inputMode="numeric"
+              enterKeyHint="done"
+              placeholder={describeReps(set) ?? undefined}
+              isFilledIn={typed.reps === undefined}
+              value={reps}
+              onChange={(event) => type({ reps: event.target.value })}
+            />
+          </>
+        )}
+        {status === "skipped" ? (
+          <button
+            type="button"
+            aria-label={`Undo skipping ${name.toLowerCase()}`}
+            onClick={undo}
+            className="grid h-12 place-items-center rounded-xl text-muted-foreground hover:bg-accent"
+          >
+            <Undo2 aria-hidden className="size-5" />
+          </button>
+        ) : (
+          <button
+            type={isDone ? "button" : "submit"}
+            aria-label={`${name} done`}
+            aria-pressed={isDone}
+            onClick={isDone ? undo : undefined}
+            className={cn(
+              "grid h-12 place-items-center rounded-xl border-2 transition-colors",
+              isDone
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-input text-muted-foreground hover:bg-accent",
+            )}
+          >
+            <Check aria-hidden className="size-6" strokeWidth={isDone ? 3.5 : 2} />
+          </button>
+        )}
       </form>
       {problem && (
         <p id={problemId} role="alert" className="px-2 pt-1 pb-2 text-sm text-destructive">
@@ -188,7 +230,13 @@ export function SetRow({ exercise, index, draft }: SetRowProps) {
   );
 }
 
-function SetField({ done, ...props }: ComponentProps<"input"> & { done: boolean }) {
+type SetFieldProps = ComponentProps<"input"> & {
+  isDone: boolean;
+  /** Nobody has typed it, so it should not look like something that is recorded. */
+  isFilledIn: boolean;
+};
+
+function SetField({ isDone, isFilledIn, ...props }: SetFieldProps) {
   return (
     <input
       autoComplete="off"
@@ -197,7 +245,8 @@ function SetField({ done, ...props }: ComponentProps<"input"> & { done: boolean 
       className={cn(
         "h-12 w-full min-w-0 rounded-xl border text-center font-heading text-xl font-bold tabular-nums",
         "placeholder:font-medium placeholder:text-muted-foreground aria-invalid:border-destructive",
-        done ? "border-transparent bg-transparent" : "border-input bg-card",
+        isDone ? "border-transparent bg-transparent" : "border-input bg-card",
+        !isDone && isFilledIn && "font-medium text-muted-foreground",
       )}
       {...props}
     />

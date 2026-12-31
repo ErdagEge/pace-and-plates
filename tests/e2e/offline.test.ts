@@ -102,6 +102,9 @@ test("every screen opens with the server switched off", async ({
   await tabs.getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   await opensAgain("Incline dumbbell press");
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("link", { name: "Back to Upper Body A" }).click();
   await page.getByRole("link", { name: "Back to Today" }).click();
   await page.getByRole("link", { name: "Resume" }).click();
   await setRow(page, "Push-up", "Set 1").reps.fill("12");
@@ -207,6 +210,22 @@ test("the app opens when the browser cannot read what it stored", async ({
   });
   await page.reload();
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
+});
+
+test("no screen is loaded ahead", async ({ page, athlete }) => {
+  // src/ui/link.tsx says how such a request can leave the next screen empty.
+  const ahead: string[] = [];
+  page.on("request", (request) => {
+    if (request.headers()["next-router-prefetch"]) ahead.push(request.url());
+  });
+  await signIn(page, athlete);
+  await page.getByRole("link", { name: "Training" }).click();
+  await page.getByRole("link", { name: "Edit Upper / Lower" }).click();
+  await page.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search exercises" })).toBeVisible();
+  expect(ahead).toEqual([]);
 });
 
 test("a new version waits until the workout is over", async ({ page, athlete, servers }) => {

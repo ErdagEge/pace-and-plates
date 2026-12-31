@@ -72,16 +72,13 @@ export function serviceWorker({ version, pages, files }: Shell) {
     return new Response(text, { headers: response.headers });
   }
 
-  function answer(request: Request): Promise<Response> | Response | null {
+  function answer(request: Request): Promise<Response> | null {
     const { origin, pathname } = new URL(request.url);
     if (request.method !== "GET" || origin !== worker.location.origin) return null;
     if (files.includes(pathname)) return stored(pathname, request);
     if (!pages.includes(pathname)) return null;
     if (request.mode === "navigate") return stored(pathname, request);
-    if (!request.headers.has("RSC")) return null;
-    // Nothing is gained by loading ahead. Next.js asks again when the link is tapped.
-    if (request.headers.has("Next-Router-Prefetch")) return new Response(null, { status: 204 });
-    return stored(contentOf(pathname), request);
+    return request.headers.has("RSC") ? stored(contentOf(pathname), request) : null;
   }
 
   async function stored(key: string, request: Request) {

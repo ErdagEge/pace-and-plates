@@ -7,10 +7,11 @@ test.setTimeout(60_000);
 
 type Names = { program: string; workout: string; exercise: string };
 
-/** One person trains, and another one edits a program. Together they see every screen. */
+/** Three people with different things to do. Together they see every screen. */
 const WALKS = [
   { screens: "every screen", look: checkTraining },
   { screens: "every screen for programs", look: checkPrograms },
+  { screens: "every screen between sets", look: checkBetweenSets },
 ];
 
 for (const { screens, look } of WALKS) {
@@ -111,6 +112,37 @@ test("a device without free storage is explained, and works once there is some",
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   await expect(page.getByText("Synced")).toBeVisible();
+});
+
+test("a screen that stays empty can be loaded again", async ({ page, athlete }) => {
+  const problem = page.getByRole("heading", { name: "This takes longer than usual" });
+  const loadAgain = page.getByRole("link", { name: "Load again" });
+  await signIn(page, athlete);
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await expect(page.getByRole("button", { name: "Finish workout" })).toBeVisible();
+
+  // A phone can lose the answer to a read, for example when it locks at that moment.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.get = () => ({}) as IDBRequest;
+  });
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await expect(problem).toBeVisible({ timeout: 10_000 });
+  await expectUsable(page, "nothing to show");
+  await loadAgain.click();
+  await expect(page.getByRole("searchbox", { name: "Search exercises" })).toBeVisible();
+  await expect(problem).toBeHidden();
+});
+
+test("a page whose scripts do not arrive can be loaded again", async ({ page }) => {
+  let isLost = true;
+  await page.route("**/*.js", (route) => (isLost ? undefined : route.continue()));
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "This takes longer than usual" })).toBeVisible({
+    timeout: 10_000,
+  });
+  isLost = false;
+  await page.getByRole("link", { name: "Load again" }).click();
+  await expect(page).toHaveURL("/sign-in");
 });
 
 test("a browser that blocks all site data is explained", async ({ browser }) => {
@@ -243,6 +275,67 @@ async function checkTraining(
   await page.getByRole("link", { name: "Profile" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expectUsable(page, "profile");
+}
+
+/** Rests, leaves out sets, adds an exercise and trains the same again. */
+async function checkBetweenSets(
+  page: Page,
+  _servers: Servers,
+  account: Account,
+  { workout, exercise }: Names,
+) {
+  await page.clock.install();
+  await signIn(page, account);
+  await page.getByRole("button", { name: "Start a blank workout" }).click();
+  await expect(page.getByText("No sets yet")).toBeVisible();
+  await expectUsable(page, "blank workout");
+  await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
+  await expectUsable(page, "Today with a blank workout");
+  await page.getByRole("link", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Discard workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard workout" }).click();
+
+  const start = page.getByRole("button", { name: `Start ${workout}` });
+  await start.click();
+  const set = (name: string) => setRow(page, exercise, name);
+  await set("Set 1").reps.fill("11");
+  await set("Set 1").done.click();
+  const rest = page.getByRole("region", { name: "Rest" });
+  await expect(rest.getByRole("button", { name: "Skip" })).toBeVisible();
+  await expectUsable(page, "rest");
+  await page.getByRole("button", { name: "Options for set 2" }).first().click();
+  await expect(page.getByRole("dialog")).toContainText(exercise);
+  await expectUsable(page, "options of a set");
+  await page.getByRole("button", { name: "Skip this set" }).click();
+  await expect(page.getByText("Skipped", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectUsable(page, "workout with a skipped set");
+  await page.getByRole("button", { name: "Workout settings" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectUsable(page, "workout settings");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.clock.fastForward("03:00");
+  await expect(rest.getByText("Rest over")).toBeVisible();
+  await expectUsable(page, "rest over");
+
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await page.getByRole("searchbox", { name: "Search exercises" }).fill("press");
+  await page.getByRole("checkbox").first().check();
+  await expectUsable(page, "adding exercises to a workout");
+  await page.getByRole("button", { name: "Add 1 exercise" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: workout })).toBeVisible();
+  // The rest timer lies on top, and everything can still be reached.
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await expect(page.getByText(/^1 of \d+ sets in/)).toBeVisible();
+  await expect(page.getByText("Skipped", { exact: true })).toBeVisible();
+  await expectUsable(page, "finished workout with a skipped set");
+
+  await page.getByRole("link", { name: "Today" }).click();
+  await start.click();
+  await expect(page.getByText(/^Last time 11 at/)).toBeVisible();
+  await expectUsable(page, "workout with last time");
 }
 
 /** Walks through everything in a program, edits it and looks at every form on the way. */

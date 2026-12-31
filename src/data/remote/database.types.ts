@@ -415,6 +415,7 @@ export type Database = {
       };
       session_sets: {
         Row: {
+          added: boolean;
           completed_at: string | null;
           created_at: string;
           deleted_at: string | null;
@@ -438,6 +439,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          added?: boolean;
           completed_at?: string | null;
           created_at?: string;
           deleted_at?: string | null;
@@ -460,6 +462,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          added?: boolean;
           completed_at?: string | null;
           created_at?: string;
           deleted_at?: string | null;

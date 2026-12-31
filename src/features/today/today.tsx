@@ -1,7 +1,6 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import type { LocalDatabase } from "@/data/local/database";
 import { listPrograms, listSchedule, type WorkoutSummary } from "@/data/local/programs";
 import {
@@ -24,6 +23,7 @@ import { StartButton } from "@/features/training/start-workout";
 import { WorkoutList } from "@/features/training/workout-list";
 import { Button } from "@/ui/button";
 import { counted } from "@/ui/counted";
+import { Link } from "@/ui/link";
 import { ProgressBar } from "@/ui/progress-bar";
 import { useToday } from "@/ui/use-today";
 import { UserText } from "@/ui/user-text";
@@ -96,6 +96,7 @@ function Plan({ today, programs, schedule, done }: TodayData) {
           <WorkoutList workouts={others} canStart />
         </section>
       )}
+      <StartButton look="outline" />
     </>
   );
 }
@@ -107,15 +108,19 @@ function NothingYet({ programs: [program] }: Pick<TodayData, "programs">) {
       <p className="mt-2 text-muted-foreground">
         {program
           ? `Add the workouts of ${program.name}. Then you can start them here.`
-          : "Set up your program first: the workouts you do, with their exercises, sets and loads. Then you can start them here."}
+          : "Set up your program: the workouts you do, with their exercises, sets and loads. Then you can start them here."}{" "}
+        Or start a blank workout and add the exercises as you go.
       </p>
-      <Button asChild size="large" className="mt-5">
-        {program ? (
-          <Link href={`/training/program?id=${program.id}`}>Add workouts</Link>
-        ) : (
-          <Link href="/training/program/edit">Create a program</Link>
-        )}
-      </Button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button asChild>
+          {program ? (
+            <Link href={`/training/program?id=${program.id}`}>Add workouts</Link>
+          ) : (
+            <Link href="/training/program/edit">Create a program</Link>
+          )}
+        </Button>
+        <StartButton look="outline" />
+      </div>
     </section>
   );
 }
@@ -175,6 +180,7 @@ function ActiveWorkout({ workout }: { workout: SessionSummary }) {
     Today: `Started at ${time}`,
     Yesterday: `Started yesterday at ${time}`,
   }[day];
+  const sets = workout.done + workout.open;
 
   return (
     <section className="rounded-3xl bg-forest p-5 text-warm-white sm:p-7">
@@ -182,22 +188,30 @@ function ActiveWorkout({ workout }: { workout: SessionSummary }) {
       <h2 className="mt-1 text-3xl wrap-anywhere">{workout.name}</h2>
       <div className="mt-7 flex items-end justify-between gap-4">
         <p className="text-forest-muted">
-          <span className="block font-heading text-6xl/none font-extrabold tracking-tight text-warm-white">
-            {workout.done}
-          </span>{" "}
-          of {workout.total} sets done
+          {sets === 0 ? (
+            "No sets yet"
+          ) : (
+            <>
+              <span className="block font-heading text-6xl/none font-extrabold tracking-tight text-warm-white">
+                {workout.done}
+              </span>{" "}
+              of {counted(sets, "set")} done
+            </>
+          )}
         </p>
         <Button asChild look="lime" size="large">
           <Link href={`/workout?id=${workout.id}`}>Resume</Link>
         </Button>
       </div>
-      <ProgressBar
-        className="mt-5 bg-warm-white/20"
-        barClassName="bg-lime"
-        label="Sets done"
-        done={workout.done}
-        total={workout.total}
-      />
+      {sets > 0 && (
+        <ProgressBar
+          className="mt-5 bg-warm-white/20"
+          barClassName="bg-lime"
+          label="Sets done"
+          done={workout.done}
+          total={sets}
+        />
+      )}
     </section>
   );
 }

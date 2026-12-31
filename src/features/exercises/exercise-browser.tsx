@@ -1,7 +1,6 @@
 "use client";
 
 import { Search } from "lucide-react";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { LibraryExercise } from "@/data/local/library";
 import {
@@ -20,6 +19,7 @@ import { useDraftKeys } from "@/features/forms/use-draft";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Select } from "@/ui/field";
+import { Link } from "@/ui/link";
 
 type ExerciseBrowserProps = {
   exercises: LibraryExercise[];

@@ -1,7 +1,6 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
@@ -20,6 +19,7 @@ import {
   RIR_TARGETS,
   RPE_TARGETS,
   toTypedSets,
+  withChosen,
   type SetProblem,
   type TypedSets,
 } from "@/domain/set-form";
@@ -29,6 +29,7 @@ import { useDraft } from "@/features/forms/use-draft";
 import { BackLink } from "@/ui/back-link";
 import { Button } from "@/ui/button";
 import { SelectField, TextArea, TextField } from "@/ui/field";
+import { Link } from "@/ui/link";
 import { PageTitle } from "@/ui/page-title";
 import { Stepper } from "@/ui/stepper";
 import { Gone } from "./gone";
@@ -146,7 +147,7 @@ function PlannedExerciseForm({ workout, planned }: PlannedExerciseFormProps) {
           onChange={(event) => change({ rest: event.target.value })}
         >
           <option value="">Not planned</option>
-          {withValue(REST_TIMES, values.rest).map((seconds) => (
+          {withChosen(REST_TIMES, chosen(values.rest)).map((seconds) => (
             <option key={seconds} value={seconds}>
               {describeSeconds(seconds) || "No rest"}
             </option>
@@ -171,11 +172,8 @@ function PlannedExerciseForm({ workout, planned }: PlannedExerciseFormProps) {
   );
 }
 
-/** A list always contains the value that is chosen, also when it is an unusual one. */
-const withValue = (usual: number[], value: string) =>
-  value === "" || usual.includes(Number(value))
-    ? usual
-    : [...usual, Number(value)].sort((a, b) => a - b);
+/** The number behind an option, or null when nothing is chosen. */
+const chosen = (value: string) => (value === "" ? null : Number(value));
 
 type SetsFieldsProps = {
   group: TypedSets;
@@ -233,20 +231,24 @@ function SetsFields({ group, loadType, problems, onChange, onRemove }: SetsField
         >
           <option value="">Not planned</option>
           <optgroup label="Reps in reserve (RIR)">
-            {withValue(RIR_TARGETS, effortType === "rir" ? effortTarget : "").map((target) => (
-              <option key={target} value={`rir ${target}`}>
-                RIR {target}
-                {target === 0 ? ": nothing left" : `: could do ${target} more`}
-              </option>
-            ))}
+            {withChosen(RIR_TARGETS, chosen(effortType === "rir" ? effortTarget : "")).map(
+              (target) => (
+                <option key={target} value={`rir ${target}`}>
+                  RIR {target}
+                  {target === 0 ? ": nothing left" : `: could do ${target} more`}
+                </option>
+              ),
+            )}
           </optgroup>
           <optgroup label="Rated effort (RPE)">
-            {withValue(RPE_TARGETS, effortType === "rpe" ? effortTarget : "").map((target) => (
-              <option key={target} value={`rpe ${target}`}>
-                RPE {target}
-                {target === 10 && ": the hardest possible"}
-              </option>
-            ))}
+            {withChosen(RPE_TARGETS, chosen(effortType === "rpe" ? effortTarget : "")).map(
+              (target) => (
+                <option key={target} value={`rpe ${target}`}>
+                  RPE {target}
+                  {target === 10 && ": the hardest possible"}
+                </option>
+              ),
+            )}
           </optgroup>
         </SelectField>
       </div>

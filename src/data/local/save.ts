@@ -23,7 +23,7 @@ export const insert = <T extends SyncedTable>(
   values: NewValues<T>,
 ): Change => ({ isNew: true, table, id, values });
 
-/** For records of a workout. It clashes with any other change to the row. */
+/** For what was done in a workout. It clashes with any other change to the row. */
 export const update = <T extends SyncedTable>(
   table: T,
   id: string,
@@ -31,9 +31,10 @@ export const update = <T extends SyncedTable>(
 ): Change => ({ isNew: false, table, id, values });
 
 /**
- * For plans, which several devices may change at a time. It clashes only when another device
- * changed one of the values that are replaced here, or deleted the row. `seen` is the row as the
- * person saw it. Without a difference there is nothing to save, and the list stays empty.
+ * For plans, which several devices may change at a time, and for closing a workout. It clashes only
+ * when another device changed one of the values that are replaced here, or deleted the row. `seen`
+ * is the row as the person saw it. Without a difference there is nothing to save, and the list
+ * stays empty.
  */
 export function edit<T extends SyncedTable>(
   table: T,
@@ -64,7 +65,7 @@ export const remove = <T extends PlanTable>(table: T, seen: Rows[T]): Change => 
   },
 });
 
-/** For an order or a schedule, where nobody has to be asked. The last change counts. */
+/** For an order, a schedule or a timer. The last change counts, and nobody has to be asked. */
 export const overwrite = <T extends SyncedTable>(
   table: T,
   id: string,

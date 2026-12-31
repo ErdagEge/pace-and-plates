@@ -53,7 +53,8 @@ type ResultProps = {
 
 function Result({ set, exercise, timeZone }: ResultProps) {
   const { units } = useSignedIn().profile;
-  if (set.status !== "completed") return <Main>Not done</Main>;
+  if (set.status === "skipped") return <Main>{set.added ? "Removed" : "Skipped"}</Main>;
+  if (set.status === "planned") return <Main>Not done</Main>;
   return (
     <>
       <Main>

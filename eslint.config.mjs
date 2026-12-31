@@ -14,6 +14,16 @@ const config = [
     ],
   },
   {
+    files: ["src/**"],
+    ignores: ["src/ui/link.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [{ name: "next/link", message: "Use Link from @/ui/link. It says why." }] },
+      ],
+    },
+  },
+  {
     // Business rules stay free of screens, storage and network calls.
     files: ["src/domain/**"],
     rules: {

@@ -2,7 +2,6 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { findExercise, isOwn, listExercises } from "@/data/local/library";
@@ -14,6 +13,7 @@ import { useDraftKeys } from "@/features/forms/use-draft";
 import { Gone } from "@/features/programs/gone";
 import { BackLink } from "@/ui/back-link";
 import { Button } from "@/ui/button";
+import { Link } from "@/ui/link";
 import { PageTitle } from "@/ui/page-title";
 
 /** What is typed into the load field. */

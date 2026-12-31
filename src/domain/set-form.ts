@@ -86,3 +86,7 @@ const steps = (from: number, to: number, step: number) =>
 export const RIR_TARGETS = steps(0, 5, 1);
 export const RPE_TARGETS = steps(6, 10, 0.5);
 export const REST_TIMES = [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360, 480, 600];
+
+/** A list always contains the value that is chosen, also when it is an unusual one. */
+export const withChosen = (usual: number[], chosen: number | null): number[] =>
+  chosen === null || usual.includes(chosen) ? usual : [...usual, chosen].sort((a, b) => a - b);

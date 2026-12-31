@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { chooseVersion, openChoices } from "@/data/local/choices";
 import type { LocalDatabase } from "@/data/local/database";
 import {
+  addSet,
   correctSet,
   discardWorkout,
   finishWorkout,
   loadWorkout,
   logSet,
+  skipSets,
   startWorkout,
   undoSet,
 } from "@/data/local/workouts";
@@ -150,7 +152,58 @@ it("asks when a set was unticked here and corrected there", async () => {
   expect(await savedSet()).toMatchObject({ status: "planned", completed_at: null, reps: 11 });
 });
 
+it("does not ask about values of a set that nobody sees", async () => {
+  await logSet(db, setId, { load_kg: 24, reps: 11 });
+  await undoSet(db, setId);
+  await syncAfter("session_sets", setId, { status: "planned", reps: null });
+  expect(await openChoices(db)).toEqual([]);
+  expect(await db.countUnsent()).toBe(0);
+});
+
+it("asks when a set was done here and skipped there", async () => {
+  await logSet(db, setId, { load_kg: 24, reps: 11 });
+  await syncAfter("session_sets", setId, { status: "skipped", reps: null, completed_at: null });
+  expect(await savedSet()).toMatchObject({ status: "skipped" });
+  await chooseVersion(db, setId, "own", today);
+  expect(await savedSet()).toMatchObject({ status: "completed", reps: 11 });
+});
+
+it("still shows a set that was done here and removed there, so that it can be chosen", async () => {
+  await addSet(db, (await loadWorkout(db, workoutId))!.exercises[0]!);
+  const sets = async () => (await loadWorkout(db, workoutId))!.exercises[0]!.sets;
+  setId = (await sets())[3]!.id;
+  await sync();
+  await logSet(db, setId, { load_kg: 24, reps: 7 });
+  await syncAfter("session_sets", setId, { status: "skipped", reps: null, completed_at: null });
+  expect(await sets()).toHaveLength(3);
+  expect((await openChoices(db))[0]!.workout.exercises[0]!.sets).toHaveLength(4);
+  await chooseVersion(db, setId, "own", today);
+  expect(await sets()).toMatchObject([{}, {}, {}, { status: "completed", reps: 7 }]);
+});
+
+it("removes a set for good when both devices did", async () => {
+  await addSet(db, (await loadWorkout(db, workoutId))!.exercises[0]!);
+  setId = (await loadWorkout(db, workoutId))!.exercises[0]!.sets[3]!.id;
+  await sync();
+  await skipSets(db, [setId]);
+  await syncAfter("session_sets", setId, { status: "skipped" });
+  expect(await openChoices(db)).toEqual([]);
+});
+
 describe("a workout that ended on two devices", () => {
+  it("does not ask about the rest timer", async () => {
+    await logSet(db, setId, { load_kg: 24, reps: 11 }, 90);
+    await finishWorkout(db, workoutId);
+    const { finished_at } = (await db.sessions.get(workoutId))!;
+    await syncAfter("sessions", workoutId, {
+      status: "completed",
+      finished_at,
+      rest_started_at: null,
+      rest_ends_at: null,
+    });
+    expect(await openChoices(db)).toEqual([]);
+  });
+
   it("asks whether it was finished or discarded", async () => {
     await discardWorkout(db, workoutId);
     await syncAfter("sessions", workoutId, { status: "completed", finished_at: minutesAgo(0) });

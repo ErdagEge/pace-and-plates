@@ -1,5 +1,6 @@
 import type { RowChange } from "@/data/sync/protocol";
 import type { LocalDate } from "@/domain/calendar";
+import { isShown } from "@/domain/session";
 import type { LocalDatabase, OwnVersion } from "./database";
 import { deleteOwnExercise } from "./library";
 import {
@@ -12,7 +13,7 @@ import {
 } from "./programs";
 import { PLAN_COLUMNS, type PlanTable, type Rows } from "./rows";
 import { edit, isEqual, save, update } from "./save";
-import { loadWorkout, type SessionDetail } from "./workouts";
+import { loadWhole, withSets, type SessionDetail } from "./workouts";
 
 /**
  * Two devices changed the same thing, and another one reached the server first. Its version
@@ -39,13 +40,35 @@ async function versionOf<T extends OwnVersion["table"]>(db: LocalDatabase, table
 }
 
 const SET_BY_SERVER = ["id", "user_id", "rev", "created_at", "updated_at"];
+/** Always changed with `overwrite`, so the last change counts. */
+const NEVER_ASKED = ["rest_started_at", "rest_ends_at", "kind"];
 
 /** The values that make this device's version of a recorded workout or set different. */
 async function differencesOf(db: LocalDatabase, { table, id, row }: OwnVersion) {
   const other = (await db.table(table).get(id)) ?? {};
   return Object.entries(row)
-    .filter(([column, value]) => !SET_BY_SERVER.includes(column) && value !== other[column])
+    .filter(([column, value]) => value !== other[column])
+    .filter(([column]) => !SET_BY_SERVER.includes(column) && !NEVER_ASKED.includes(column))
     .map(([column, own]) => ({ column, own, other: other[column] }));
+}
+
+/**
+ * The differences that a person can see. Nobody sees the second a set was ticked, or what the
+ * fields held before a set was unticked.
+ */
+async function visibleDifferences(db: LocalDatabase, version: OwnVersion) {
+  const differences = await differencesOf(db, version);
+  const minute = (moment: unknown) => String(moment).slice(0, "2026-12-27T18:05".length);
+  const isNotDone =
+    version.table === "session_sets" &&
+    version.row.status !== "completed" &&
+    !differences.some(({ column }) => column === "status");
+  return differences.filter(
+    ({ column, own, other }) =>
+      column !== "completed_at" &&
+      !(column.endsWith("_at") && minute(own) === minute(other)) &&
+      !(isNotDone && ["load_kg", "reps"].includes(column)),
+  );
 }
 
 /**
@@ -54,18 +77,11 @@ async function differencesOf(db: LocalDatabase, { table, id, row }: OwnVersion) 
  * comparing the two says nothing.
  */
 export async function forgetEqualVersions(db: LocalDatabase, isWaiting: (id: string) => boolean) {
-  const minute = (moment: unknown) => String(moment).slice(0, "2026-12-27T18:05".length);
   for (const version of await db.own_versions.toArray()) {
-    if (isPlanVersion(version)) {
-      const isOpen = isWaiting(version.id) || (await planChoice(db, version));
-      if (!isOpen) await db.own_versions.delete(version.id);
-      continue;
-    }
-    const visible = (await differencesOf(db, version)).filter(
-      ({ column, own, other }) =>
-        column !== "completed_at" && !(column.endsWith("_at") && minute(own) === minute(other)),
-    );
-    if (visible.length === 0) await db.own_versions.delete(version.id);
+    const isDifferent = isPlanVersion(version)
+      ? isWaiting(version.id) || (await planChoice(db, version))
+      : (await visibleDifferences(db, version)).length > 0;
+    if (!isDifferent) await db.own_versions.delete(version.id);
   }
 }
 
@@ -88,17 +104,21 @@ export async function openChoices(db: LocalDatabase): Promise<Choice[]> {
     const sets = versions.flatMap((own) => (own.table === "session_sets" ? [own.row] : []));
 
     const ids = new Set([...sessions.map(({ id }) => id), ...sets.map((set) => set.session_id)]);
-    const workouts = await Promise.all([...ids].map((id) => loadWorkout(db, id)));
+    const workouts = await Promise.all([...ids].map((id) => loadWhole(db, id)));
     return workouts
       .filter((workout) => workout !== null)
       .sort((a, b) => b.started_at.localeCompare(a.started_at))
-      .map((workout) => ({
-        workout,
-        ownWorkout: sessions.find(({ id }) => id === workout.id),
-        ownSets: new Map(
+      .map((workout) => {
+        const ownSets = new Map(
           sets.filter((set) => set.session_id === workout.id).map((set) => [set.id, set]),
-        ),
-      }));
+        );
+        return {
+          // With a set that the other device has removed, but not with sets that nobody asks about.
+          workout: withSets(workout, (set) => isShown(set, false) || ownSets.has(set.id)),
+          ownWorkout: sessions.find(({ id }) => id === workout.id),
+          ownSets,
+        };
+      });
   });
 }
 

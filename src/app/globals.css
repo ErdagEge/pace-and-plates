@@ -61,6 +61,7 @@
 @theme {
   /* For something that is usually gone again before anyone has read it. */
   --animate-patient: patient 1ms 0.6s backwards;
+  --animate-overdue: patient 1ms 5s backwards;
   @keyframes patient {
     from {
       visibility: hidden;

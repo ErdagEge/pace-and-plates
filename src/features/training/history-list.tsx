@@ -1,10 +1,11 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import type { SessionSummary } from "@/data/local/workouts";
 import { durationText, relativeDay } from "@/domain/calendar";
 import { useSignedIn } from "@/features/account/signed-in";
+import { counted } from "@/ui/counted";
+import { Link } from "@/ui/link";
 import { useToday } from "@/ui/use-today";
 
 export function HistoryList({ workouts }: { workouts: SessionSummary[] }) {
@@ -31,9 +32,9 @@ export function HistoryList({ workouts }: { workouts: SessionSummary[] }) {
   );
 }
 
-/** "15 of 17 sets in 52 min" */
+/** "17 sets in 52 min", or "15 of 17 sets in 52 min" when some were not done. */
 export function summaryOf({ done, total, started_at, finished_at }: SessionSummary): string {
-  const sets = `${done} of ${total} ${total === 1 ? "set" : "sets"}`;
+  const sets = done === total ? counted(total, "set") : `${done} of ${counted(total, "set")}`;
   if (!finished_at) return sets;
   return `${sets} in ${durationText(new Date(started_at), new Date(finished_at))}`;
 }
