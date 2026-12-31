@@ -83,7 +83,7 @@ Tell me if you disagree with any of these.
 
 ## What a phone will not let a web app do
 
-- **The rest timer cannot alert you while the phone is locked.** That would need push notifications sent from a server, which Phase 1 leaves out. With the app open it can show and play an alert, but [iPhones do not allow web apps to vibrate](https://caniuse.com/vibration). Step 4 adds an option to [keep the screen on](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/) during a workout.
+- **The rest timer cannot alert you while the phone is locked.** That would need push notifications sent from a server, which Phase 1 leaves out. With the app open it shows that the rest is over and plays a sound, unless the iPhone is on silent. [iPhones do not allow web apps to vibrate](https://caniuse.com/vibration). You can choose to [keep the screen on](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/) during a workout, which needs iOS 18.4 or newer for an app on the Home Screen.
 - **Uploads happen while the app is open.** If you finish without signal and close the app, the workout uploads the next time you open it with a connection.
 - **On your iPhone, add the app to the Home Screen.** Safari can delete a website's saved data after about a week without use. [Home Screen apps are exempt](https://webkit.org/tracking-prevention/). No website can put itself there, so the app shows you the [three taps](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). You sign in once more afterwards, because an app on the Home Screen [does not share its storage with Safari](https://bugs.webkit.org/show_bug.cgi?id=181849).
 - **Apple Health is out of reach** until the native app in Phase 5.

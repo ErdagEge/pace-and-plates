@@ -1,4 +1,4 @@
-import { expect, savedOnServer, setRow, signIn, test } from "./support";
+import { expect, finishWorkout, savedOnServer, setRow, signIn, test } from "./support";
 
 const PRESS = "Incline dumbbell press";
 
@@ -61,8 +61,7 @@ test("a workout finished on one device and discarded on the other is asked about
   await signIn(laptop, athlete);
 
   await servers.database.switchOff();
-  await phone.getByRole("button", { name: "Finish workout" }).click();
-  await phone.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(phone);
   await expect(phone.getByText("1 of 17 sets in")).toBeVisible();
   await expect(phone.getByText("1 change only on this device")).toBeVisible();
   await laptop.getByRole("link", { name: "Resume" }).click();

@@ -2,48 +2,55 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
+import type { LocalDatabase } from "@/data/local/database";
+import { listDraftKeys } from "@/data/local/drafts";
 import { listExercises } from "@/data/local/library";
 import { listPrograms } from "@/data/local/programs";
 import { activeWorkouts, finishedWorkouts } from "@/data/local/workouts";
 import { useSignedIn } from "@/features/account/signed-in";
 import { NotSavedYet } from "@/features/forms/form";
-import { useDraftKeys } from "@/features/forms/use-draft";
 import { Button } from "@/ui/button";
+import { Link } from "@/ui/link";
 import { PageTitle } from "@/ui/page-title";
 import { HistoryList } from "./history-list";
-import { WorkoutInProgress } from "./start-workout";
+import { StartButton, WorkoutInProgress } from "./start-workout";
 import { WorkoutList } from "./workout-list";
 
 const PAGE = 20;
 
+/** Everything at once, because nothing should move after the page is on the screen. */
+async function loadTraining(db: LocalDatabase, limit: number) {
+  const [programs, active, exercises, history, drafts] = await Promise.all([
+    listPrograms(db),
+    activeWorkouts(db),
+    listExercises(db),
+    finishedWorkouts(db, limit),
+    listDraftKeys(db),
+  ]);
+  return { programs, active, exercises: exercises.length, history, drafts: new Set(drafts) };
+}
+type TrainingData = Awaited<ReturnType<typeof loadTraining>>;
+
 export function Training() {
+  const { db } = useSignedIn();
+  const [limit, setLimit] = useState(PAGE);
+  const data = useLiveQuery(() => loadTraining(db, limit), [db, limit]);
+
   return (
     <>
       <PageTitle>Training</PageTitle>
-      <div className="mt-8 grid gap-10">
-        <Programs />
-        <History />
-      </div>
+      {data && (
+        <div className="mt-8 grid gap-10">
+          <Programs {...data} />
+          <History {...data} onShowOlder={() => setLimit(limit + PAGE)} />
+        </div>
+      )}
     </>
   );
 }
 
-function Programs() {
-  const { db } = useSignedIn();
-  const data = useLiveQuery(
-    async () => ({
-      programs: await listPrograms(db),
-      active: await activeWorkouts(db),
-      exercises: (await listExercises(db)).length,
-    }),
-    [db],
-  );
-  const drafts = useDraftKeys();
-  if (!data) return null;
-  const { programs, active, exercises } = data;
-
+function Programs({ programs, active, exercises, drafts }: TrainingData) {
   return (
     <>
       <WorkoutInProgress workout={active[0]} />
@@ -75,13 +82,14 @@ function Programs() {
         </section>
       ))}
       <div className="grid gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild look={programs.length === 0 ? "primary" : "outline"}>
             <Link href="/training/program/edit">
               {programs.length === 0 ? "Create a program" : "New program"}
             </Link>
           </Button>
           {drafts.has("program/new") && <NotSavedYet />}
+          {active.length === 0 && <StartButton look="outline" />}
         </div>
         <Link
           href="/training/exercises"
@@ -100,12 +108,7 @@ function Programs() {
   );
 }
 
-function History() {
-  const { db } = useSignedIn();
-  const [limit, setLimit] = useState(PAGE);
-  const history = useLiveQuery(() => finishedWorkouts(db, limit), [db, limit]);
-  if (!history) return null;
-
+function History({ history, onShowOlder }: TrainingData & { onShowOlder: () => void }) {
   return (
     <section>
       <h2 className="mb-3 text-xl">History</h2>
@@ -115,7 +118,7 @@ function History() {
         <HistoryList workouts={history.workouts} />
       )}
       {history.hasMore && (
-        <Button look="outline" className="mt-4 w-full" onClick={() => setLimit(limit + PAGE)}>
+        <Button look="outline" className="mt-4 w-full" onClick={onShowOlder}>
           Show older workouts
         </Button>
       )}

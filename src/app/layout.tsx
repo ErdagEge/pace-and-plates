@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { OnDevice } from "@/features/shell/on-device";
+import { NeverEmpty } from "@/ui/never-empty";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={fontVariables}>
       <body>
-        {children}
+        <NeverEmpty>{children}</NeverEmpty>
         <OnDevice />
       </body>
     </html>

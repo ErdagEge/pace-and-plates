@@ -3,13 +3,15 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { expect, it } from "vitest";
 import { LocalDatabase } from "@/data/local/database";
 import { countSets } from "@/domain/session";
+import { isOn } from "@/data/local/switches";
 import { loadWorkout, logSet } from "@/data/local/workouts";
 import { syncOnce } from "@/data/sync/sync";
 import { agreeableRemote, signal } from "./support";
 
-/** The storage as the version of 28 December 2026 created it. Phones out there have this. */
-function firstVersion(indexedDB: IDBFactory) {
+/** The storage as versions that were online created it. Phones out there can have either. */
+function olderVersion(version: number, indexedDB: IDBFactory) {
   const db = new Dexie("pace-account", { indexedDB, IDBKeyRange });
+  // Online since 28 December 2026.
   db.version(1).stores({
     profiles: "id",
     exercises: "id",
@@ -25,6 +27,10 @@ function firstVersion(indexedDB: IDBFactory) {
     meta: "key",
     drafts: "set_id",
   });
+  // Online since 29 December 2026.
+  if (version >= 2) {
+    db.version(2).stores({ program_schedule: "id, program_workout_id", form_drafts: "key" });
+  }
   return db;
 }
 
@@ -37,7 +43,7 @@ const records = {
     rev: 0,
     ...server,
   },
-  session_exercises: { id: "e", session_id: "s", position: 0, rev: 0, ...server },
+  session_exercises: { id: "e", session_id: "s", exercise_id: "x", position: 0, rev: 0, ...server },
   session_sets: {
     id: "done",
     session_id: "s",
@@ -60,9 +66,9 @@ const records = {
   drafts: { set_id: "next", load: "24,", reps: "" },
 };
 
-it("keeps a running workout with unsent sets when a new version of the app opens it", async () => {
+it.each([1, 2])("keeps a running workout with unsent sets from version %i", async (version) => {
   const indexedDB = new IDBFactory();
-  const before = firstVersion(indexedDB);
+  const before = olderVersion(version, indexedDB);
   for (const [table, row] of Object.entries(records)) await before.table(table).add(row);
   // The old version is still open in another tab, which must not hold up the new one.
   const db = new LocalDatabase("account", { indexedDB, IDBKeyRange });
@@ -71,10 +77,12 @@ it("keeps a running workout with unsent sets when a new version of the app opens
     expect(await db.table(table).toArray(), table).toMatchObject([row]);
   }
   expect(await db.countUnsent()).toBe(2);
-  expect(countSets((await loadWorkout(db, "s"))!.exercises[0]!.sets)).toEqual({
-    done: 1,
-    total: 1,
-  });
+  const [exercise] = (await loadWorkout(db, "s"))!.exercises;
+  expect(countSets(exercise!.sets)).toEqual({ done: 1, open: 0, total: 1 });
+  // What is new since: nothing was added during a workout, and exercises can be looked up.
+  expect(exercise!.sets).toMatchObject([{ id: "done", added: false }]);
+  expect(await db.session_exercises.where({ exercise_id: "x" }).count()).toBe(1);
+  expect(await isOn(db, "rest_sound")).toBe(true);
 
   await logSet(db, "done", { load_kg: 24, reps: 12 });
   await syncOnce(db, agreeableRemote(), signal);

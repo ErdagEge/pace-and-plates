@@ -1,4 +1,5 @@
 import { AlertDialog } from "radix-ui";
+import { BOTTOM_PANEL } from "./bottom-panel";
 import { Button } from "./button";
 
 type ConfirmDialogProps = {
@@ -13,13 +14,13 @@ type ConfirmDialogProps = {
   onConfirm: () => void;
 };
 
-/** A question at the bottom of a phone, within reach of a thumb, and centred on larger screens. */
+/** A question, within reach of a thumb. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   return (
     <AlertDialog.Root open={props.open} onOpenChange={props.onOpenChange}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-charcoal/60" />
-        <AlertDialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-dvh overflow-y-auto rounded-t-3xl bg-card px-5 pt-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-md sm:-translate-1/2 sm:rounded-3xl sm:p-7">
+        <AlertDialog.Overlay className={BOTTOM_PANEL.overlay} />
+        <AlertDialog.Content className={BOTTOM_PANEL.content}>
           <AlertDialog.Title className="text-2xl">{props.title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-muted-foreground">
             {props.description}

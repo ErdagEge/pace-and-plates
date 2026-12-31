@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import type { WorkoutSummary } from "@/data/local/programs";
 import { WorkoutFacts } from "@/features/programs/workout-facts";
+import { Link } from "@/ui/link";
 import { StartButton } from "./start-workout";
 
 /** Planned workouts to look at and to start. Starting is hidden while one is in progress. */

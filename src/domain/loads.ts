@@ -67,6 +67,12 @@ export function describeLoad(kg: number | null, type: LoadType, units: Units): s
   }
 }
 
+/** The same in the middle of a sentence. Null when there is nothing to say about the load. */
+export function loadInText(kg: number | null, type: LoadType, units: Units): string | null {
+  const load = type === "bodyweight" ? null : describeLoad(kg, type, units);
+  return load && load.charAt(0).toLowerCase() + load.slice(1);
+}
+
 /** A typed value. `value` is null when the field is empty. */
 export type Typed = { ok: true; value: number | null } | { ok: false };
 

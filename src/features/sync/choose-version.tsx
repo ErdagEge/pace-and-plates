@@ -1,7 +1,6 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { chooseVersion, openChoices, openPlanChoices } from "@/data/local/choices";
@@ -10,6 +9,7 @@ import { useSignedIn } from "@/features/account/signed-in";
 import { NotSavedAlert } from "@/features/forms/form";
 import { BackLink } from "@/ui/back-link";
 import { Button } from "@/ui/button";
+import { Link } from "@/ui/link";
 import { Message } from "@/ui/message";
 import { PageTitle } from "@/ui/page-title";
 import { useToday } from "@/ui/use-today";

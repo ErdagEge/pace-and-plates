@@ -2,35 +2,40 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LocalDatabase, SetDraft } from "@/data/local/database";
-import {
-  discardWorkout,
-  finishWorkout,
-  loadWorkout,
-  type SessionDetail,
-  type SessionExercise,
-} from "@/data/local/workouts";
-import { loadUnitLabel } from "@/domain/loads";
-import { blocksOf, describePlan, describeRest } from "@/domain/plan";
+import { loadLastTimes } from "@/data/local/last-time";
+import { loadWorkout, type SessionDetail } from "@/data/local/workouts";
+import type { LastTime } from "@/domain/last-time";
+import { blocksOf } from "@/domain/plan";
+import { nextSet } from "@/domain/rest";
 import { countSets } from "@/domain/session";
 import { useSignedIn } from "@/features/account/signed-in";
+import { NotSavedYet } from "@/features/forms/form";
+import { useDraftKeys } from "@/features/forms/use-draft";
 import { SyncStatus } from "@/features/sync/sync-status";
 import { Button } from "@/ui/button";
-import { ConfirmDialog } from "@/ui/confirm-dialog";
-import { MessagePage } from "@/ui/message";
+import { counted } from "@/ui/counted";
+import { Link } from "@/ui/link";
 import { ProgressBar } from "@/ui/progress-bar";
-import { SET_COLUMNS, SetRow } from "./set-row";
-
-type Drafts = Map<string, SetDraft>;
+import { CloseWorkout } from "./close-workout";
+import { Exercise } from "./exercise";
+import { NotOnDevice } from "./not-on-device";
+import { RestBar } from "./rest-bar";
+import { readySound } from "./rest-sound";
+import { setLabel } from "./set-number";
+import { DOUBLE_TAP } from "./set-row";
+import { useScreenOn } from "./use-screen-on";
+import { useSwitch } from "./use-switch";
+import { WorkoutSettings } from "./workout-settings";
 
 export function WorkoutPage() {
   const id = useSearchParams().get("id") ?? "";
   const { db } = useSignedIn();
   const router = useRouter();
   const workout = useLiveQuery(() => loadWorkout(db, id), [db, id]);
+  const lastTimes = useLastTimes(db, workout);
   const drafts = useDraftsOnOpening(db);
 
   // Also when it was finished on another device while this screen was open.
@@ -40,27 +45,26 @@ export function WorkoutPage() {
     if (status === "discarded") router.replace("/");
   }, [status, id, router]);
 
-  if (workout === null) {
-    return (
-      <MessagePage
-        title="This workout is not on this device"
-        action={
-          <Button asChild>
-            <Link href="/">Open Today</Link>
-          </Button>
-        }
-      >
-        It may have been started on another device that is still offline.
-      </MessagePage>
-    );
-  }
-  if (!drafts || workout?.status !== "active") return null;
-  return <ActiveWorkout workout={workout} drafts={drafts} />;
+  if (workout === null) return <NotOnDevice />;
+  if (!drafts || !lastTimes || workout?.status !== "active") return null;
+  return <ActiveWorkout workout={workout} lastTimes={lastTimes} drafts={drafts} />;
+}
+
+/** By the ID that an exercise has in this workout. Only read again when the exercises change. */
+function useLastTimes(db: LocalDatabase, workout: SessionDetail | null | undefined) {
+  const exercises = workout?.exercises ?? [];
+  const ids = exercises.map(({ id }) => id).join();
+  return useLiveQuery(async () => {
+    if (!workout) return undefined;
+    const exerciseIds = exercises.map(({ exercise_id }) => exercise_id);
+    const lastTimes = await loadLastTimes(db, workout.id, exerciseIds);
+    return new Map(exercises.map(({ id }, index) => [id, lastTimes[index]!] as const));
+  }, [db, workout?.id, ids]);
 }
 
 /** Half-typed values from before a refresh. Read once, because the fields take over from there. */
 function useDraftsOnOpening(db: LocalDatabase) {
-  const [drafts, setDrafts] = useState<Drafts>();
+  const [drafts, setDrafts] = useState<Map<string, SetDraft>>();
   useEffect(() => {
     let current = true;
     void db.drafts.toArray().then((rows) => {
@@ -73,24 +77,23 @@ function useDraftsOnOpening(db: LocalDatabase) {
   return drafts;
 }
 
-function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Drafts }) {
-  const { done, total } = countSets(workout.exercises.flatMap(({ sets }) => sets));
+type ActiveWorkoutProps = {
+  workout: SessionDetail;
+  lastTimes: Map<string, LastTime | null>;
+  drafts: Map<string, SetDraft>;
+};
 
-  // Opens at the exercise that is up next, so nobody has to scroll to find it between sets.
-  const [startAt] = useState(() =>
-    workout.exercises.findIndex(({ sets }) => sets.some(({ status }) => status === "planned")),
-  );
-  const upNext = useRef<HTMLElement>(null);
-  useEffect(() => {
-    // Newer browsers return a promise here, and React must not take it for a clean-up.
-    upNext.current?.scrollIntoView();
-  }, []);
+function ActiveWorkout({ workout, lastTimes, drafts }: ActiveWorkoutProps) {
+  const { id, exercises } = workout;
+  const { done, open } = countSets(exercises.flatMap(({ sets }) => sets));
+  const next = nextSet(exercises);
+  const upNext = exercises.find(({ sets }) => sets.some((set) => set === next));
+  useFollowing(next?.id ?? END);
 
-  const partnersOf = (exercise: SessionExercise) =>
-    blocksOf(workout.exercises)
-      .find((block) => block.includes(exercise))!
-      .filter((other) => other !== exercise)
-      .map((other) => other.exercise_name);
+  const [hasSound = false] = useSwitch("rest_sound");
+  const [isScreenOn = false] = useSwitch("screen_on");
+  const isScreenRefused = useScreenOn(isScreenOn);
+  const isPicking = useDraftKeys().has(`add_to_workout/${id}`);
 
   return (
     <div className="mx-auto max-w-2xl px-5">
@@ -107,151 +110,106 @@ function ActiveWorkout({ workout, drafts }: { workout: SessionDetail; drafts: Dr
             <h1 className="line-clamp-2 text-lg/tight wrap-anywhere">{workout.name}</h1>
             <div className="mt-0.5 flex justify-between gap-4 text-sm text-muted-foreground">
               <p className="tabular-nums">
-                {done} of {total} sets done
+                {done + open === 0
+                  ? "No sets yet"
+                  : `${done} of ${counted(done + open, "set")} done`}
               </p>
               <SyncStatus />
             </div>
           </div>
+          <WorkoutSettings isScreenRefused={isScreenRefused} />
         </div>
-        <ProgressBar label="Sets done" done={done} total={total} className="h-1 rounded-none" />
+        <ProgressBar
+          label="Sets done"
+          done={done}
+          total={done + open}
+          className="h-1 rounded-none"
+        />
       </header>
 
-      <main className="pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-        {workout.exercises.map((exercise, index) => (
-          <Exercise
-            key={exercise.id}
-            ref={index > 0 && index === startAt ? upNext : undefined}
-            exercise={exercise}
-            partners={partnersOf(exercise)}
-            drafts={drafts}
-          />
-        ))}
-        <CloseWorkout id={workout.id} done={done} total={total} />
-      </main>
-    </div>
-  );
-}
-
-type ExerciseProps = {
-  exercise: SessionExercise;
-  /** What it is done in turn with, in a superset. */
-  partners: string[];
-  drafts: Drafts;
-  ref?: React.Ref<HTMLElement>;
-};
-
-function Exercise({ exercise, partners, drafts, ref }: ExerciseProps) {
-  const { units } = useSignedIn().profile;
-  const plan = describePlan(exercise.sets, exercise.load_type, units);
-  const rest = describeRest(exercise.rest_seconds);
-  const headingId = useId();
-  return (
-    <section
-      ref={ref}
-      role="group"
-      aria-labelledby={headingId}
-      className="border-b border-border py-6"
-    >
-      <h2 id={headingId} className="text-xl wrap-anywhere">
-        {exercise.exercise_name}
-      </h2>
-      {partners.length > 0 && (
-        <p className="mt-1 text-sm font-medium wrap-anywhere">
-          Superset with {partners.join(" and ")}
-        </p>
-      )}
-      <p className="mt-1 text-sm text-muted-foreground">{rest ? `${plan}, ${rest}` : plan}</p>
-      {exercise.notes && <p className="mt-1 text-sm wrap-anywhere">{exercise.notes}</p>}
-
-      <div
-        aria-hidden
-        className={`${SET_COLUMNS} -mx-2 mt-4 mb-1 text-center text-xs text-muted-foreground`}
+      {/* The space at the end is for the rest timer. */}
+      <main
+        // Ticking a set is a tap, and browsers allow sound only after one.
+        onSubmit={hasSound ? readySound : undefined}
+        className="pb-[calc(9rem+env(safe-area-inset-bottom))]"
       >
-        <span>Set</span>
-        <span>{loadUnitLabel(exercise.load_type, units) ?? "Load"}</span>
-        <span>Reps</span>
-        <span>Done</span>
-      </div>
-      <ol className="-mx-2 grid gap-1">
-        {exercise.sets.map((set, index) => (
-          <SetRow key={set.id} exercise={exercise} index={index} draft={drafts.get(set.id)} />
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function CloseWorkout({ id, done, total }: { id: string; done: number; total: number }) {
-  const { db } = useSignedIn();
-  const [question, setQuestion] = useState<"finish early" | "nothing done" | "discard">();
-  const [failed, setFailed] = useState(false);
-  const left = total - done;
-
-  // The page moves on by itself once the workout is closed.
-  async function close(work: Promise<void>) {
-    setFailed(false);
-    await work.catch(() => setFailed(true));
-  }
-  const finish = () => void close(finishWorkout(db, id));
-  const discard = () => void close(discardWorkout(db, id));
-
-  /** Counts what is saved, because a set ticked a moment ago is not on the screen yet. */
-  async function askToFinish() {
-    const saved = await loadWorkout(db, id);
-    if (!saved) return;
-    const { done, total } = countSets(saved.exercises.flatMap(({ sets }) => sets));
-    if (done === total) finish();
-    else setQuestion(done === 0 ? "nothing done" : "finish early");
-  }
-
-  const dialog = {
-    "finish early": {
-      title: left === 1 ? "1 set is not done" : `${left} sets are not done`,
-      description: "You can still finish. They stay in your history as not done.",
-      confirm: "Finish workout",
-      cancel: "Keep going",
-      onConfirm: finish,
-    },
-    "nothing done": {
-      title: "No sets done yet",
-      description:
-        "There is nothing to put in your history. Tick a set first, or discard this workout.",
-      confirm: "Discard workout",
-      cancel: "Keep going",
-      destructive: true,
-      onConfirm: discard,
-    },
-    discard: {
-      title: "Discard this workout?",
-      description:
-        done === 0
-          ? "It will not appear in your history."
-          : `The ${done === 1 ? "set" : `${done} sets`} you logged will not appear in your history.`,
-      confirm: "Discard workout",
-      cancel: "Keep it",
-      destructive: true,
-      onConfirm: discard,
-    },
-  }[question ?? "discard"];
-
-  return (
-    <div className="grid gap-2 pt-8">
-      {failed && (
-        <p role="alert" className="text-destructive">
-          Not saved. Check that this device has free storage and try again.
-        </p>
-      )}
-      <Button size="large" onClick={() => void askToFinish()}>
-        Finish workout
-      </Button>
-      <Button look="danger" onClick={() => setQuestion("discard")}>
-        Discard workout
-      </Button>
-      <ConfirmDialog
-        open={question !== undefined}
-        onOpenChange={(open) => !open && setQuestion(undefined)}
-        {...dialog}
+        {blocksOf(exercises).flatMap((block) =>
+          block.map((exercise) => (
+            <Exercise
+              key={exercise.id}
+              exercise={exercise}
+              block={block}
+              lastTimes={lastTimes}
+              nextSetId={next?.id}
+              drafts={drafts}
+            />
+          )),
+        )}
+        {exercises.length === 0 && (
+          <p className="pt-8 text-muted-foreground">
+            Add what you train today. Exercises you have done before come with the results of last
+            time.
+          </p>
+        )}
+        <div className="flex items-center gap-3 py-6">
+          <Button asChild look={exercises.length === 0 ? "primary" : "outline"}>
+            <Link href={`/workout/add?id=${id}`}>Add exercises</Link>
+          </Button>
+          {isPicking && <NotSavedYet />}
+        </div>
+        <div id={END}>
+          <CloseWorkout id={id} done={done} open={open} isEmpty={exercises.length === 0} />
+        </div>
+      </main>
+      <RestBar
+        workout={workout}
+        hasSound={hasSound}
+        next={
+          upNext && next
+            ? {
+                exercise: upNext.exercise_name,
+                set: setLabel(upNext.sets, upNext.sets.indexOf(next)).long.toLowerCase(),
+              }
+            : null
+        }
       />
     </div>
   );
+}
+
+const END = "end";
+
+/** What the header and the rest timer leave of the screen, roughly. */
+const roomOnScreen = () => window.innerHeight - 260;
+
+/**
+ * Opens at the exercise that is up next, or at one that was just added. Then it follows, so that
+ * nobody has to scroll between sets.
+ */
+function useFollowing(nextId: string) {
+  const isOpened = useRef(false);
+
+  useEffect(() => {
+    const row = document.getElementById(nextId);
+    const section = row?.closest("section") ?? row;
+    // Newer browsers return a promise from scrolling, and React must not take it for a clean-up.
+    if (!isOpened.current) {
+      isOpened.current = true;
+      const added = document.getElementById(location.hash.slice(1));
+      if (added) history.replaceState(null, "", location.pathname + location.search);
+      const isFirst = section?.previousElementSibling === null;
+      if (added || !isFirst) (added ?? section)?.scrollIntoView();
+      return;
+    }
+    // Not at once, because the second tap of a shaky thumb would hit something else.
+    const timer = setTimeout(() => {
+      const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const fits = section && section.offsetHeight < roomOnScreen();
+      (fits ? section : row)?.scrollIntoView({
+        block: "nearest",
+        behavior: isStill ? "auto" : "smooth",
+      });
+    }, DOUBLE_TAP);
+    return () => clearTimeout(timer);
+  }, [nextId]);
 }

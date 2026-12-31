@@ -117,6 +117,11 @@ export async function pressSignOut(page: Page) {
   await page.getByRole("button", { name: "Sign out" }).click();
 }
 
+export async function finishWorkout(page: Page) {
+  await page.getByRole("button", { name: "Finish workout" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+}
+
 /** From here on the app opens without its server. */
 export async function appIsOnDevice(page: Page) {
   await expect
@@ -143,7 +148,8 @@ export async function reopen(page: Page) {
   // once more, but Chromium loses the request when a test tool is attached.
   await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
   const reopened = await context.newPage();
-  await reopened.goto("/");
+  // Not every request may get an answer, and the app does not wait for them either.
+  await reopened.goto("/", { waitUntil: "commit" });
   return reopened;
 }
 
@@ -168,6 +174,9 @@ export async function goOnline(context: BrowserContext, servers: Servers) {
     await page.evaluate(() => void window.dispatchEvent(new Event("online")));
   }
 }
+
+/** The app takes two taps in less time for one. */
+export const LONGER_THAN_A_DOUBLE_TAP = 450;
 
 /** One set on the workout screen. */
 export function setRow(page: Page, exercise: string, name: string) {

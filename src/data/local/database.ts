@@ -41,7 +41,7 @@ export type SyncMark = {
 };
 
 /** Text that was typed into a set and not saved yet. It never leaves this device. */
-export type SetDraft = { set_id: string; load: string; reps: string };
+export type SetDraft = { set_id: string; load?: string; reps?: string };
 
 /** A form that was filled in and not saved yet. It never leaves this device. */
 export type FormDraft = {
@@ -52,6 +52,12 @@ export type FormDraft = {
   /** What was stored when they started typing. */
   seen: unknown;
 };
+
+/** Something this person wants on this device. It never leaves it. See `switches.ts`. */
+export type Switch = { name: "rest_sound" | "screen_on"; is_on: boolean };
+
+/** The rest timer is uploaded like everything else, but nobody would miss it. */
+export const REST_TIMER = "rest.timer";
 
 const PREFIX = "pace-";
 
@@ -72,6 +78,7 @@ export class LocalDatabase extends Dexie {
   declare meta: Table<SyncMark, SyncMark["key"]>;
   declare drafts: Table<SetDraft, string>;
   declare form_drafts: Table<FormDraft, string>;
+  declare switches: Table<Switch, Switch["name"]>;
 
   constructor(
     readonly accountId: string,
@@ -93,11 +100,25 @@ export class LocalDatabase extends Dexie {
       meta: "key",
       drafts: "set_id",
     });
-    // A version that has been online never changes. This adds to it.
+    // A version that has been online never changes. These add to it.
     this.version(2).stores({
       program_schedule: "id, program_workout_id",
       form_drafts: "key",
     });
+    this.version(3)
+      .stores({
+        session_exercises: "id, session_id, exercise_id",
+        switches: "name",
+      })
+      .upgrade((device) =>
+        // Like on the server, where the column is new as well.
+        device
+          .table<Rows["session_sets"]>("session_sets")
+          .toCollection()
+          .modify((set) => {
+            set.added ??= false;
+          }),
+      );
   }
 
   /** Every table that is shared with the server. */
@@ -110,10 +131,15 @@ export class LocalDatabase extends Dexie {
     return [...this.synced, this.outbox, this.own_versions];
   }
 
+  /** What waits to be uploaded and matters to someone. */
+  get unsent() {
+    return this.outbox.filter(({ kind }) => kind !== REST_TIMER);
+  }
+
   /** How much would be lost with this copy, because it is nowhere else. */
   async countUnsent(): Promise<number> {
-    const tables = [this.outbox, this.own_versions, this.form_drafts];
-    const counts = await Promise.all(tables.map((table) => table.count()));
+    const lists = [this.unsent, this.own_versions, this.form_drafts];
+    const counts = await Promise.all(lists.map((list) => list.count()));
     return counts.reduce((total, count) => total + count, 0);
   }
 }

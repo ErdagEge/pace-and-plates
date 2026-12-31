@@ -18,12 +18,17 @@ import {
 } from "@/data/local/programs";
 import {
   activeWorkouts,
+  addSet,
+  addToRest,
+  addToWorkout,
   discardWorkout,
   finishedWorkouts,
   finishWorkout,
   loadWorkout,
   logSet,
+  skipSets,
   startWorkout,
+  undoSet,
 } from "@/data/local/workouts";
 import { accountRemote } from "@/data/remote/account-remote";
 import { SignInNeededError } from "@/data/sync/engine";
@@ -203,6 +208,86 @@ describe("a phone and a laptop", () => {
     await phone.sync();
     for (const { db } of [phone, laptop]) {
       expect((await setsOf(db, id))[0]).toMatchObject({ load_kg: 26, reps: 9 });
+      expect(await db.countUnsent()).toBe(0);
+    }
+  });
+
+  it("asks when one skipped the set that the other did", async () => {
+    const { phone, laptop, id } = await sharedWorkout();
+    const [set] = await setsOf(phone.db, id);
+    await logSet(phone.db, set!.id, { load_kg: 24, reps: 11 });
+    await skipSets(laptop.db, [set!.id]);
+    await phone.sync();
+    await laptop.sync();
+
+    const [choice] = await openChoices(laptop.db);
+    expect(choice!.ownSets.get(set!.id)).toMatchObject({ status: "skipped" });
+    expect((await setsOf(laptop.db, id))[0]).toMatchObject({ status: "completed", reps: 11 });
+    await chooseVersion(laptop.db, set!.id, "other", today);
+    await laptop.sync();
+    expect(await laptop.db.countUnsent()).toBe(0);
+    expect(await serverCount("session_sets", "completed")).toBe(1);
+  });
+
+  it("shares the rest timer, which never asks anyone and is in nobody's way", async () => {
+    const { phone, laptop, id } = await sharedWorkout();
+    const [first, second] = await setsOf(phone.db, id);
+    const restOn = async ({ db }: typeof phone) => {
+      const { rest_started_at, rest_ends_at } = (await loadWorkout(db, id))!;
+      return { rest_started_at, rest_ends_at };
+    };
+    await logSet(phone.db, first!.id, { load_kg: 24, reps: 11 }, 120);
+    const rest = await restOn(phone);
+    await phone.sync();
+    await laptop.sync();
+    expect(rest.rest_ends_at).toEqual(expect.any(String));
+    expect(await restOn(laptop)).toEqual(rest);
+
+    await addToRest(phone.db, id, 30);
+    await logSet(laptop.db, second!.id, { load_kg: 24, reps: 10 }, 120);
+    await finishWorkout(laptop.db, id);
+    await phone.sync();
+    await laptop.sync();
+    await phone.sync();
+    for (const { db } of [phone, laptop]) {
+      expect((await finishedWorkouts(db, 5)).workouts).toMatchObject([{ id, done: 2 }]);
+      expect(await db.countUnsent()).toBe(0);
+    }
+  });
+
+  it("keeps the sets and exercises that both added, and removes them on both", async () => {
+    const { phone, laptop, id } = await sharedWorkout();
+    const { data } = await person.client.from("exercises").select("id").eq("name", "Cable curl");
+    for (const { db } of [phone, laptop]) {
+      await addSet(db, (await loadWorkout(db, id))!.exercises[0]!);
+      const [added] = (await setsOf(db, id)).filter((set) => set.added);
+      await logSet(db, added!.id, { load_kg: 24, reps: db === phone.db ? 7 : 6 });
+      await addToWorkout(db, id, [data![0]!.id]);
+    }
+    for (const { sync } of [phone, laptop, phone]) await sync();
+
+    const inWords = async ({ db }: typeof phone) =>
+      (await loadWorkout(db, id))!.exercises.map(
+        ({ exercise_name, sets }) => `${exercise_name}: ${sets.map(({ reps }) => reps ?? "–")}`,
+      );
+    const words = await inWords(phone);
+    expect(await inWords(laptop)).toEqual(words);
+    expect(words[0]).toMatch(/^Incline dumbbell press: –,–,–,(7,6|6,7)$/);
+    expect(words.slice(6)).toEqual(["Cable curl: –,–,–", "Cable curl: –,–,–"]);
+
+    // The phone takes back everything that was added, also what came from the laptop.
+    const added = (await setsOf(phone.db, id)).filter((set) => set.added);
+    for (const set of added.filter(({ status }) => status === "completed")) {
+      await undoSet(phone.db, set.id);
+    }
+    await skipSets(
+      phone.db,
+      added.map((set) => set.id),
+    );
+    for (const { sync } of [phone, laptop]) await sync();
+    for (const { db } of [phone, laptop]) {
+      expect((await loadWorkout(db, id))!.exercises).toHaveLength(6);
+      expect(await setsOf(db, id)).toHaveLength(17);
       expect(await db.countUnsent()).toBe(0);
     }
   });

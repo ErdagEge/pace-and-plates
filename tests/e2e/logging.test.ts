@@ -1,7 +1,14 @@
-import { expect, savedOnServer, setRow, signIn, test } from "./support";
+import {
+  expect,
+  finishWorkout,
+  LONGER_THAN_A_DOUBLE_TAP,
+  savedOnServer,
+  setRow,
+  signIn,
+  test,
+} from "./support";
 
 const PRESS = "Incline dumbbell press";
-const LONGER_THAN_A_DOUBLE_TAP = 450;
 
 test.beforeEach(async ({ page, athlete }) => {
   await signIn(page, athlete);
@@ -58,8 +65,7 @@ test("bodyweight sets need no load", async ({ page }) => {
   await pushUps.reps.fill("18");
   await pushUps.done.click();
   // At once, before the tick is on the screen. It counts all the same.
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page).toHaveURL(/\/training\/session/);
   await expect(page.getByText("Bodyweight")).toBeVisible();
   await expect(page.getByText("18 reps")).toBeVisible();
@@ -140,18 +146,63 @@ test("coming back opens the workout at the exercise that is up next", async ({ p
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
 });
 
-test("the keyboard is enough", async ({ page }) => {
+test("the keyboard is enough", async ({ page, athlete }) => {
   const first = setRow(page, PRESS, "Set 1");
   await first.load.focus();
   await page.keyboard.type("26");
   await page.keyboard.press("Enter");
   await expect(first.reps).toBeFocused();
   await page.keyboard.type("9");
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
   await expect(first.done).toHaveAttribute("aria-pressed", "true");
   await expect(first.load).toHaveValue("26");
+  await expect(first.done).toBeFocused();
+  // Holding the key a little longer must not take the set back.
+  await page.waitForTimeout(LONGER_THAN_A_DOUBLE_TAP);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+
+  // The options of the next set, and back to where they were opened.
+  const options = page.getByRole("button", { name: "Options for set 2" }).first();
   await page.keyboard.press("Tab");
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Skip this set" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: PRESS }).getByText("Skipped")).toBeVisible();
+  await expect(options).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Undo skipping set 2" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(setRow(page, PRESS, "Set 3").load).toBeFocused();
+  await expect(page.getByText("1 of 16 sets done")).toBeVisible();
+
+  // A correction is saved with Enter as well, and Tab goes on from there.
+  await first.reps.focus();
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
   await expect(first.done).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(setRow(page, PRESS, "Set 2").load).toBeFocused();
+  await expect(options).toBeFocused();
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual([{ load_kg: 26, reps: 10 }]);
+});
+
+test("the keyboard is enough to find an exercise", async ({ page }) => {
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await page.getByRole("searchbox", { name: "Search exercises" }).focus();
+  await page.keyboard.type("goblet");
+  await page.keyboard.press("Enter");
+  // From the search, Tab goes on to what was found.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("checkbox", { name: /^Goblet squat/ })).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Add 1 exercise" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Goblet squat" })).toBeInViewport();
 });

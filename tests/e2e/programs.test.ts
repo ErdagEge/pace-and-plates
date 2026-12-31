@@ -1,7 +1,16 @@
 import type { Page } from "@playwright/test";
 import type { Account } from "../../fixtures/local-supabase";
 import { LOWER_BODY_A, UPPER_BODY_A } from "../../fixtures/programs";
-import { appIsOnDevice, expect, saveProgram, setRow, signIn, test, typedIsStored } from "./support";
+import {
+  appIsOnDevice,
+  expect,
+  finishWorkout,
+  saveProgram,
+  setRow,
+  signIn,
+  test,
+  typedIsStored,
+} from "./support";
 
 const PRESS = "Incline dumbbell press";
 const tab = (page: Page, name: "Today" | "Training") =>
@@ -83,8 +92,7 @@ test("build a program, train it and change it: the finished workout stays as it 
   await expect(page.getByText("Bench at 30 degrees.")).toBeVisible();
   await setRow(page, PRESS, "Set 1").reps.fill("11");
   await setRow(page, PRESS, "Set 1").done.click();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page.getByText("1 of 5 sets in")).toBeVisible();
 
   await tab(page, "Today").click();

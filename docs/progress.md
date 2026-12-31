@@ -1,27 +1,29 @@
 # Progress
 
-**Current phase:** Phase 1. Steps 1 to 3 of 6 are finished. Steps 1 and 2 are online since 28 December 2026. Step 3 is not online yet.
+**Current phase:** Phase 1. Steps 1 to 4 of 6 are finished and online, step 4 since 31 December 2026.
 
-**Next task:** Ege decides whether step 3 goes online. The order is in [Releases](architecture.md#releases), and the database changes first. Then comes [step 4](plan.md#step-4-fast-between-sets).
+**Next task:** [Step 5](plan.md#step-5-the-rest-of-your-week). Ege tries step 4 on the iPhone, and what that shows comes first.
 
 ## What works today
 
 **Training.** Today shows what is planned and starts it. Any other workout can be started as well. Logging, undoing and correcting sets, resuming, finishing or discarding, and the history.
 
+**Between sets (step 4).** Every exercise shows the results of last time and fills them in, and only ticked sets count. The next set is marked, also through supersets. Ticking a set starts the rest, which stays right when the phone is locked or the app is closed. Its end can be heard, and the screen can stay on. Sets can be added, skipped, taken back and counted as warm-ups, exercises can be added, and a workout can start blank.
+
 **Programs.** Workouts with weekdays, and exercises in any order with sets, rep ranges, target loads, RPE or RIR, rest, supersets and notes. The library has 173 exercises with search and filters, and takes your own. Changing a program leaves finished workouts as they were, and past weeks keep the weekdays they had.
 
 **Without a connection.** The app opens from the device, every change is saved there first, and everything uploads once when the connection is back. A line above the tabs says when something is only on this device. What was typed and not saved survives a refresh, in a workout as well as in a form. When two devices changed the same program, what fits together is combined. Where they contradict each other, both versions are shown and one is chosen. A new version of the app starts only between workouts.
 
-**Online:** steps 1 and 2. Only Ege has an account there, and sign-ups are off. On Ege's iPhone the app opens from the Home Screen, also without a connection.
+**Online:** all of this. Only Ege has an account there, and sign-ups are off. On Ege's iPhone the app opens from the Home Screen, also without a connection.
 
 ## Phase 1 tasks
 
 | Brief task | Status | Finished in |
 | --- | --- | --- |
 | 1.1 Foundation | Partly. Database, sign-in, Today, navigation, demo accounts, app icon and offline start work. Missing: changing units and time zone | Step 5 |
-| 1.2 Training plans | Finished, not online yet | Step 3 |
-| 1.3 Live logging | Partly. Prefilled values, completing and undoing sets, bodyweight and per-hand loads work. Missing: previous result, adding and skipping sets, blank workouts, rest timer | Step 4 |
-| 1.4 Durability | Finished for everything that exists, the program editor included. The rest timer gets the same treatment when it arrives | Step 2 |
+| 1.2 Training plans | Finished | Step 3 |
+| 1.3 Live logging | Finished | Step 4 |
+| 1.4 Durability | Finished for everything that exists, the program editor and the rest timer included | Step 2 |
 | 1.5 History | Partly. Finishing, resuming, discarding and the history work. Missing: correcting a finished workout, activities, weight, weekly overview | Step 5 |
 | 1.6 Field test | Not started | Step 6 |
 | Data export (engineering baseline) | Not started | Step 5 |
@@ -30,7 +32,30 @@
 
 GitHub repeats the automated checks on every push. Checks marked "by hand" ran once, during the work.
 
-**Step 3, 28 December 2026.** On this machine. Nothing of it is online.
+**Step 4, 31 December 2026.** On this machine, before it went online.
+
+| Check | Result |
+| --- | --- |
+| The next workout shows 11/10/8 at 24 kg as last time and fills it in. Typing replaces a grey value, and nothing counts until it is ticked. A new load in the plan is filled in from then on, and the finished workouts stay as they were | Passed |
+| The rest timer is right after 40 seconds with the phone locked, and after the app was closed and opened again, without a connection | Passed with a simulated clock |
+| Skipping and extending a rest, other rest times, no timer, and three notes at the end of a rest unless they are switched off | Passed |
+| A superset takes turns and rests after its last exercise. Sets are added, skipped, taken back and counted as warm-ups. A blank workout is put together without a connection | Passed |
+| The screen stays on when someone wants that, and a phone that refuses is explained | Passed with a stand-in for the phone |
+| Everything from steps 1 to 3 again on the new code: 59 browser tests at each of the three sizes, 122 database tests, 189 unit tests | Passed |
+| The same 59 browser tests in WebKit, the engine behind Safari, on GitHub | 58 passed. One only runs in Chromium |
+| The version online is replaced by the new one in the middle of a workout. New: last time's results are there without a connection afterwards, and a phone that still has the old app can train with the changed database | Passed. On GitHub the phone runs WebKit |
+| On a network that accepts every request and never answers, the app opens from the device, logs a set and finishes the workout. Everything uploads later | Passed |
+| By hand: three devices change one plan or log one workout at random, with lost answers in between | Passed, 150 of 150 |
+| By hand: nothing on Today, Training and the workout moves after the page has opened. The version from step 3 still shows the jump on Training | Passed |
+| By hand: two years of training, 416 workouts. In a browser slowed down six times, ticking a set takes up to 0.3 seconds, and 0.2 with a short history. The first download on a new device takes 4 seconds, or 33 when slowed down | Passed |
+| By hand: the sound, recorded from the app: three clean notes, not too loud | Passed |
+| By hand: after the upgrade the database is built exactly like a new one | Passed |
+
+**A rare fault found and corrected.** Twice, an automatic test found the next screen empty after a tap. The cause is in Next.js, which loads screens ahead: when someone taps while such a request is under way and it then fails, the screen stays empty until the app is opened again. Nothing is lost. The version from step 3 has it as well, on the first visit while the app is being stored on the device. When the moment is forced, the old code fails every time and the new one never. Should a screen ever stay empty for another reason, it offers to load again after five seconds. When a script gets lost on the very first visit, that does not help in Safari, so the message also says to close the app and open it again.
+
+**Not run:** the sound, the screen that stays on, logging with the on-screen keyboard and updating the app on a real iPhone. A screen reader.
+
+**Step 3, 28 December 2026.** On this machine, before it went online.
 
 | Check | Result |
 | --- | --- |
@@ -46,9 +71,19 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: the 32 browser tests of the version online, with the new database | Passed at 390 px |
 | By hand: after the upgrade the demo accounts have the same 151 rows as before, and the database is built exactly like a new one | Passed |
 
-**Not run:** logging a workout and filling in the new forms on a real iPhone, with its on-screen keyboard. A screen reader. The setup steps on Windows or a Mac.
+**Not run:** updating the app, logging a workout and filling in the new forms on a real iPhone, with its on-screen keyboard. A screen reader. The setup steps on Windows or a Mac.
 
-**Online, 28 December 2026.** On the real app and the real database, with two temporary accounts that were deleted afterwards.
+**Step 3 goes online, 29 December 2026.** On the real app and the real database, with four temporary accounts that were deleted afterwards.
+
+| Check | Result |
+| --- | --- |
+| The live check: sign-ups are off, the security headers arrive, a workout gets through a lost connection, and only its owner can see it | Passed, 4 of 4 |
+| By hand: the first real update. A phone was in the middle of a workout, with a set that was not uploaded and a half-typed value. It went on while the database changed, then got the new app, and nothing was lost. A phone without a workout got the "Update" button | Passed |
+| By hand: a program is built, trained without a connection, and changed on the phone and on a computer. Finished workouts keep their loads, also when the program is deleted | Passed |
+| By hand: the online database is built exactly like the tested one, and what was saved in it before is unchanged | Passed |
+| By hand: the server logged no errors except the 12 forbidden requests that the live check makes on purpose | Passed |
+
+**Steps 1 and 2 go online, 28 December 2026.** On the real app and the real database, with two temporary accounts that were deleted afterwards.
 
 | Check | Result |
 | --- | --- |
@@ -58,8 +93,6 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | By hand: deleting the temporary accounts removed everything they had saved | Passed |
 
 **On Ege's iPhone, 28 December 2026.** Adding the app to the Home Screen, signing in there and opening it in airplane mode worked without problems.
-
-**Not run:** an update from one online version to the next, because there has only been one.
 
 **Preparing to go online, 28 December 2026.**
 
@@ -129,6 +162,14 @@ The starting decisions are in the [plan](plan.md#choices-the-brief-leaves-open).
 | 28 Dec 2026 | New weekdays count from the day they are chosen. Days that are over keep their plan |
 | 28 Dec 2026 | Adding, moving, joining and removing exercises saves at once. Forms have a "Save" button and keep what was typed until then |
 | 28 Dec 2026 | Every push checks the update from the version that is online |
+| 29 Dec 2026 | Ege: Claude merges step 3 and puts it online |
+| 31 Dec 2026 | The fields show the results of last time in grey, and nothing counts until it is ticked. When the plan asks for another load since then, the plan counts |
+| 31 Dec 2026 | A rest is as long as the plan says, or else as long as last time, or else 2 minutes. A superset has one rest, the longest of its exercises. Changing it counts for this workout and not for the plan |
+| 31 Dec 2026 | The rest timer disappears ten minutes after its end, because nobody is resting any more |
+| 31 Dec 2026 | Planned sets that were not done stay in the history. Added ones that were not done disappear |
+| 31 Dec 2026 | A blank workout is named after the time of day, for example "Evening workout" |
+| 31 Dec 2026 | The sound is on at first and keeping the screen on is off, because it needs battery. Each device remembers its own choice |
+| 31 Dec 2026 | When two devices change the rest timer, a rest time or a warm-up, the last change counts and nobody is asked |
 
 ## Changes to the brief from Ege
 
@@ -137,11 +178,13 @@ None yet.
 ## Owner feedback
 
 - 28 December 2026: no problems on the iPhone. Step 3 can start.
+- 29 December 2026: step 3 can go online.
+- 31 December 2026: step 4 can start.
+- 31 December 2026: step 4 can go online.
 
 ## Known issues
 
-- **An error page in the version that is online.** In Chrome 150 and later, leaving a workout can end on an error page, if the workout was opened after its first exercise was done. Nothing is lost, and a refresh helps. [Safari does not have what causes it](https://caniuse.com/mdn-api_element_scrollintoview_returns_promise). Corrected in step 3.
-- **Without a program there is nothing to start.** A new account builds one first. Online that works once step 3 is there, and blank workouts come in step 4.
+- **The end of a rest can only be heard while the app is open** and the phone is not on silent. A web app cannot do more, see the [plan](plan.md#what-a-phone-will-not-let-a-web-app-do).
 - **Exercises held for a time and exercises with bands are missing.** A set has reps and a load in kilograms, which does not describe a plank or a band. The brief does not ask for them.
 - **The very first visit needs a connection.** The app has to reach the device once. That takes a moment after the page is visible.
 - **A choice between two versions waits on one device only.** It appears on the device whose change arrived second, and is not visible on the other one.

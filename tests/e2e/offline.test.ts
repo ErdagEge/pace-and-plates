@@ -2,6 +2,7 @@ import {
   appIsOnDevice,
   expect,
   expectUsable,
+  finishWorkout,
   goOffline,
   goOnline,
   newVersionIsWaiting,
@@ -46,8 +47,7 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   await press(3).done.click();
   await expect(page.getByText("3 of 17 sets done")).toBeVisible();
   await expect(page.getByText("On this device")).toBeVisible();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page.getByText("3 of 17 sets in")).toBeVisible();
   const notUploaded = page.getByText("only on this device");
   await expect(notUploaded).toBeVisible();
@@ -77,6 +77,36 @@ test("the app is switched off in the middle of a workout and comes back twice", 
   await expect(page.getByText("3 of 17 sets in")).toBeVisible();
 });
 
+test("a network that swallows everything holds nothing up", async ({ page, athlete, servers }) => {
+  await signIn(page, athlete);
+  await appIsOnDevice(page);
+  // Weak wifi can accept a request and never answer it. The app is not told that this is offline.
+  const both = [servers.app, servers.database];
+  for (const server of both) server.lose("patience", "/");
+
+  await page.reload({ waitUntil: "commit" });
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  const press = setRow(page, PRESS, "Set 1");
+  await press.reps.fill("11");
+  await press.done.click();
+  await expect(page.getByText("1 of 17 sets done")).toBeVisible();
+
+  const reopened = await reopen(page);
+  await reopened.getByRole("link", { name: "Resume" }).click();
+  await expect(reopened.getByText("1 of 17 sets done")).toBeVisible();
+  await finishWorkout(reopened);
+  await expect(reopened.getByText("1 of 17 sets in")).toBeVisible();
+  await expect(reopened.getByText("only on this device")).toBeVisible();
+
+  for (const server of both) server.restore();
+  await expect
+    .poll(() => savedOnServer(athlete))
+    .toEqual({
+      sessions: [{ name: "Upper Body A", status: "completed" }],
+      sets: [{ load_kg: 24, reps: 11 }],
+    });
+});
+
 test("every screen opens with the server switched off", async ({
   page,
   context,
@@ -102,12 +132,14 @@ test("every screen opens with the server switched off", async ({
   await tabs.getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   await opensAgain("Incline dumbbell press");
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await opensAgain("Add exercises");
+  await page.getByRole("link", { name: "Back to Upper Body A" }).click();
   await page.getByRole("link", { name: "Back to Today" }).click();
   await page.getByRole("link", { name: "Resume" }).click();
   await setRow(page, "Push-up", "Set 1").reps.fill("12");
   await setRow(page, "Push-up", "Set 1").done.click();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
   await expect(page).toHaveURL(/session/);
   await opensAgain("Push-up");
   await page.goto("/choose");
@@ -209,6 +241,22 @@ test("the app opens when the browser cannot read what it stored", async ({
   await expect(page.getByRole("button", { name: "Start Upper Body A" })).toBeVisible();
 });
 
+test("no screen is loaded ahead", async ({ page, athlete }) => {
+  // src/ui/link.tsx says how such a request can leave the next screen empty.
+  const ahead: string[] = [];
+  page.on("request", (request) => {
+    if (request.headers()["next-router-prefetch"]) ahead.push(request.url());
+  });
+  await signIn(page, athlete);
+  await page.getByRole("link", { name: "Training" }).click();
+  await page.getByRole("link", { name: "Edit Upper / Lower" }).click();
+  await page.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Start Upper Body A" }).click();
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search exercises" })).toBeVisible();
+  expect(ahead).toEqual([]);
+});
+
 test("a new version waits until the workout is over", async ({ page, athlete, servers }) => {
   const update = page.getByRole("button", { name: "Update" });
   await signIn(page, athlete);
@@ -228,8 +276,7 @@ test("a new version waits until the workout is over", async ({ page, athlete, se
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
   await expect(update).toHaveCount(0);
   await page.getByRole("link", { name: "Resume" }).click();
-  await page.getByRole("button", { name: "Finish workout" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Finish workout" }).click();
+  await finishWorkout(page);
 
   await expect(page.getByText("A new version is ready.")).toBeVisible();
   await expectUsable(page, "a new version");

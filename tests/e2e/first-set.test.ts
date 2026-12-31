@@ -117,6 +117,7 @@ test("visitors are sent to the sign-in page and pages contain no data", async ({
   const signedInPages = [
     "/",
     "/workout?id=x",
+    "/workout/add?id=x",
     "/training",
     "/training/session?id=x",
     "/training/program?id=x",

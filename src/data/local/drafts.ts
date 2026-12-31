@@ -1,6 +1,7 @@
 import type { LocalDatabase } from "./database";
 import { findExercise } from "./library";
 import { loadPlannedExercise, loadProgram, loadProgramWorkout } from "./programs";
+import { loadWorkout } from "./workouts";
 
 /**
  * Forms that were filled in and not saved yet. They are still there after the app was closed,
@@ -13,9 +14,15 @@ const FORMS = {
   new_workout: loadProgram,
   workout: loadProgramWorkout,
   add_exercises: loadProgramWorkout,
+  add_to_workout: loadActiveWorkout,
   planned_exercise: loadPlannedExercise,
   exercise: findExercise,
 };
+
+async function loadActiveWorkout(db: LocalDatabase, id: string) {
+  const workout = await loadWorkout(db, id);
+  return workout?.status === "active" ? workout : null;
+}
 
 /** For example "program/new" or "workout/" and an ID. */
 export type DraftKey = `${keyof typeof FORMS}/${string}`;

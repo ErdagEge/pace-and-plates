@@ -35,7 +35,7 @@ import { SelectField, TextField } from "@/ui/field";
 import { PageTitle } from "@/ui/page-title";
 import { ToggleChip } from "@/ui/toggle-chip";
 import { LOAD_MEANING } from "./exercise";
-import { pick } from "./picked";
+import { pick, pickerAddress, readPickerKey, type PickerKey } from "./picked";
 
 /** Without an ID it makes a new exercise, which can be meant for a workout. */
 export function ExerciseFormPage() {
@@ -59,7 +59,7 @@ export function ExerciseFormPage() {
         exercise={null}
         library={library}
         searched={params.get("name") ?? ""}
-        workoutId={params.get("for")}
+        picker={readPickerKey(params.get("for"))}
       />
     );
   }
@@ -82,11 +82,11 @@ type ExerciseFormProps = {
   library: LibraryExercise[];
   /** What was typed into the search before. */
   searched?: string;
-  /** Where a new exercise is added. */
-  workoutId?: string | null;
+  /** Where a new exercise is ticked. */
+  picker?: PickerKey | null;
 };
 
-function ExerciseForm({ exercise, library, searched = "", workoutId }: ExerciseFormProps) {
+function ExerciseForm({ exercise, library, searched = "", picker }: ExerciseFormProps) {
   const { db } = useSignedIn();
   const router = useRouter();
   const others = library.filter(({ id }) => id !== exercise?.id);
@@ -112,8 +112,8 @@ function ExerciseForm({ exercise, library, searched = "", workoutId }: ExerciseF
   const [problems, setProblems] = useState<{ name?: string; equipment?: string }>({});
   if (!draft) return null;
   const { values, seen, change, save } = draft;
-  const back = workoutId
-    ? { href: `/training/plan/add?id=${workoutId}`, name: "Add exercises" }
+  const back = picker
+    ? { href: pickerAddress(picker), name: "Add exercises" }
     : exercise
       ? { href: `/training/exercise?id=${exercise.id}`, name: exercise.name }
       : { href: "/training/exercises", name: "Exercises" };
@@ -145,10 +145,10 @@ function ExerciseForm({ exercise, library, searched = "", workoutId }: ExerciseF
         return seen.id;
       }
       const id = await createOwnExercise(db, wanted);
-      if (workoutId) await pick(db, workoutId, id);
+      if (picker) await pick(db, picker, id);
       return id;
     });
-    if (id) router.replace(workoutId ? back.href : `/training/exercise?id=${id}`);
+    if (id) router.replace(picker ? back.href : `/training/exercise?id=${id}`);
   }
 
   async function onDelete(id: string) {

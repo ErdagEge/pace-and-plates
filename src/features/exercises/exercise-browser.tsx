@@ -1,8 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { LibraryExercise } from "@/data/local/library";
 import {
   capitalized,
@@ -20,6 +19,7 @@ import { useDraftKeys } from "@/features/forms/use-draft";
 import { Button } from "@/ui/button";
 import { cn } from "@/ui/cn";
 import { Select } from "@/ui/field";
+import { Link } from "@/ui/link";
 
 type ExerciseBrowserProps = {
   exercises: LibraryExercise[];
@@ -31,17 +31,23 @@ type ExerciseBrowserProps = {
 /** Finds an exercise by name, muscle or equipment. Variations of one lift are kept together. */
 export function ExerciseBrowser({ exercises, newExercise, children }: ExerciseBrowserProps) {
   const [filter, setFilter] = useState<ExerciseFilter>({ text: "", muscle: null, equipment: null });
+  const results = useRef<HTMLDivElement>(null);
   const drafts = useDraftKeys();
   const found = findExercises(exercises, filter);
   const name = filter.text.trim();
 
   return (
     <>
-      <ExerciseSearch filter={filter} onChange={setFilter} />
+      <ExerciseSearch
+        filter={filter}
+        onChange={setFilter}
+        // This also closes the keyboard of a phone, which would lie on top of what was found.
+        onEnter={() => results.current?.focus({ preventScroll: true })}
+      />
       <p role="status" className="sr-only">
         {found.length === 1 ? "1 exercise" : `${found.length} exercises`}
       </p>
-      <div className="mt-6 grid gap-6">
+      <div ref={results} tabIndex={-1} className="mt-6 grid gap-6 outline-none">
         {groupByMovement(found).map(({ movement, exercises }) => (
           <section key={movement}>
             <h2 className="text-lg wrap-anywhere">{movement}</h2>
@@ -76,9 +82,13 @@ export function ExerciseBrowser({ exercises, newExercise, children }: ExerciseBr
   );
 }
 
-type ExerciseSearchProps = { filter: ExerciseFilter; onChange: (filter: ExerciseFilter) => void };
+type ExerciseSearchProps = {
+  filter: ExerciseFilter;
+  onChange: (filter: ExerciseFilter) => void;
+  onEnter: () => void;
+};
 
-function ExerciseSearch({ filter, onChange }: ExerciseSearchProps) {
+function ExerciseSearch({ filter, onChange, onEnter }: ExerciseSearchProps) {
   // A filter that is on should catch the eye when nothing was found.
   const look = (isOn: boolean) => cn("min-h-12 pl-3.5", isOn && "border-primary bg-accent");
   return (
@@ -97,8 +107,7 @@ function ExerciseSearch({ filter, onChange }: ExerciseSearchProps) {
           enterKeyHint="search"
           value={filter.text}
           onChange={(event) => onChange({ ...filter, text: event.target.value })}
-          // Closes the keyboard, which would lie on top of what was found.
-          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+          onKeyDown={(event) => event.key === "Enter" && onEnter()}
           className="min-h-13 w-full rounded-xl border border-input bg-card pr-3 pl-11 text-base"
         />
       </div>

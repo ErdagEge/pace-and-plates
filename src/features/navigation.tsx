@@ -1,11 +1,11 @@
 "use client";
 
 import { CalendarDays, Dumbbell } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSignedIn } from "@/features/account/signed-in";
 import { SyncNotice } from "@/features/sync/sync-status";
 import { cn } from "@/ui/cn";
+import { Link } from "@/ui/link";
 
 const TABS = [
   { href: "/", label: "Today", icon: CalendarDays },
