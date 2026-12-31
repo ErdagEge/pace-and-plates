@@ -84,7 +84,7 @@ test("a network that swallows everything holds nothing up", async ({ page, athle
   const both = [servers.app, servers.database];
   for (const server of both) server.lose("patience", "/");
 
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
   await page.getByRole("button", { name: "Start Upper Body A" }).click();
   const press = setRow(page, PRESS, "Set 1");
   await press.reps.fill("11");

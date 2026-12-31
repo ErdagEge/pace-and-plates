@@ -5,6 +5,7 @@ import {
   expect,
   expectUsable,
   finishWorkout,
+  reopen,
   saveProgram,
   setRow,
   signIn,
@@ -142,16 +143,24 @@ test("a screen that stays empty can be loaded again", async ({ page, athlete }) 
   await expect(problem).toBeHidden();
 });
 
-test("a page whose scripts do not arrive can be loaded again", async ({ page }) => {
-  let isLost = true;
-  await page.route("**/*.js", (route) => (isLost ? undefined : route.continue()));
-  await page.goto("/", { waitUntil: "commit" });
-  await expect(page.getByRole("heading", { name: "This takes longer than usual" })).toBeVisible({
-    timeout: 10_000,
-  });
-  isLost = false;
-  await page.getByRole("link", { name: "Load again" }).click();
-  await expect(page).toHaveURL("/sign-in");
+test("a page whose scripts do not arrive says what helps", async ({
+  page,
+  servers,
+  browserName,
+}) => {
+  const problem = page.getByRole("heading", { name: "This takes longer than usual" });
+  servers.app.lose("patience", ".js");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(problem).toBeHidden();
+  await expect(problem).toBeVisible({ timeout: 10_000 });
+  servers.app.restore();
+  if (browserName === "webkit") {
+    // Here a page does not ask again for every script that got lost, until it is closed.
+    await expect(await reopen(page)).toHaveURL("/sign-in");
+  } else {
+    await page.getByRole("link", { name: "Load again" }).click();
+    await expect(page).toHaveURL("/sign-in");
+  }
 });
 
 test("a browser that blocks all site data is explained", async ({ browser }) => {

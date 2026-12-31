@@ -148,7 +148,8 @@ export async function reopen(page: Page) {
   // once more, but Chromium loses the request when a test tool is attached.
   await expect.poll(() => context.serviceWorkers().length).toBeLessThan(2);
   const reopened = await context.newPage();
-  await reopened.goto("/");
+  // Not every request may get an answer, and the app does not wait for them either.
+  await reopened.goto("/", { waitUntil: "commit" });
   return reopened;
 }
 
