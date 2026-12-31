@@ -34,6 +34,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # The ports of the database. Linux may lend them to an outgoing connection otherwise, and then
+      # the database cannot start.
+      - run: sudo sysctl net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -56,6 +59,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - run: sudo sysctl net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -83,6 +87,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - run: sudo sysctl net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
