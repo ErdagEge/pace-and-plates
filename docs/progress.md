@@ -55,6 +55,18 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 
 **Not run:** the sound, the screen that stays on, logging with the on-screen keyboard and updating the app on a real iPhone. A screen reader.
 
+**Step 4 goes online, 31 December 2026.** On the real app and the real database, with temporary accounts that were deleted afterwards.
+
+| Check | Result |
+| --- | --- |
+| The live check: sign-ups are off, the security headers arrive, a workout gets through a lost connection, and only its owner can see it | Passed, 4 of 4 |
+| By hand: the version from step 3 trains with the changed database | Passed |
+| By hand: the real update. A phone was in the middle of a workout, with a set that was not uploaded and a half-typed value. It went on, got the new app when it was opened again, and nothing was lost. Last time's results came from a workout in the old version. A phone without a workout got the "Update" button | Passed |
+| By hand, in the new version: the rest timer is right after the app was closed and opened again, an added set counts, and a blank workout is trained | Passed |
+| By hand: the screen stays on with a real lock from the browser, which ends with the workout | Passed in Chromium |
+| By hand: the online database is built exactly like the tested one | Passed |
+| By hand: the server logged no errors except the 12 forbidden requests that the live check makes on purpose | Passed |
+
 **Step 3, 28 December 2026.** On this machine, before it went online.
 
 | Check | Result |
@@ -170,6 +182,7 @@ The starting decisions are in the [plan](plan.md#choices-the-brief-leaves-open).
 | 31 Dec 2026 | A blank workout is named after the time of day, for example "Evening workout" |
 | 31 Dec 2026 | The sound is on at first and keeping the screen on is off, because it needs battery. Each device remembers its own choice |
 | 31 Dec 2026 | When two devices change the rest timer, a rest time or a warm-up, the last change counts and nobody is asked |
+| 31 Dec 2026 | Ege: Claude merges step 4 and puts it online |
 
 ## Changes to the brief from Ege
 
