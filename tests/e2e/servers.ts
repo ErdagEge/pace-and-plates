@@ -40,6 +40,9 @@ export async function startServers(app: string, nextApp?: string) {
   };
 }
 
+/** Requests get lost on their way, or only the answers. With "patience" they wait forever. */
+type Lost = "requests" | "answers" | "patience";
+
 type Changes = {
   toServer: (path: string) => string;
   toBrowser: (text: string, path: string) => string;
@@ -47,12 +50,13 @@ type Changes = {
 
 /** Passes everything on to the real server, until a test interferes. */
 async function standInFor(realServer: () => string, changes?: Changes) {
-  let lost: { what: "requests" | "answers"; path: string } | null = null;
+  let lost: { what: Lost; path: string } | null = null;
+  const waiting = new Set<ServerResponse>();
 
   async function pass(request: IncomingMessage, response: ServerResponse) {
     const path = request.url!;
-    const isLost = (what: "requests" | "answers") =>
-      lost?.what === what && path.includes(lost.path);
+    const isLost = (what: Lost) => lost?.what === what && path.includes(lost.path);
+    if (isLost("patience")) return void waiting.add(response);
     if (isLost("requests")) return response.destroy();
 
     const headers = new Headers(request.headers as Record<string, string>);
@@ -94,8 +98,12 @@ async function standInFor(realServer: () => string, changes?: Changes) {
         server.close(() => resolve());
         server.closeAllConnections();
       }),
-    /** Loses requests on their way, or only the answers, if the address contains `path`. */
-    lose: (what: "requests" | "answers", path: string) => void (lost = { what, path }),
-    restore: () => void (lost = null),
+    /** Loses something of every request whose address contains `path`. */
+    lose: (what: Lost, path: string) => void (lost = { what, path }),
+    restore() {
+      lost = null;
+      for (const response of waiting) response.destroy();
+      waiting.clear();
+    },
   };
 }

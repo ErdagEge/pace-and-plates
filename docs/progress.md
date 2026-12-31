@@ -37,21 +37,21 @@ GitHub repeats the automated checks on every push. Checks marked "by hand" ran o
 | Check | Result |
 | --- | --- |
 | The next workout shows 11/10/8 at 24 kg as last time and fills it in. Nothing counts until it is ticked. A new load in the plan is filled in from then on, and the finished workouts stay as they were | Passed |
-| The rest timer is right after 40 seconds with the phone locked, and after the app was closed and opened again, without a connection | Passed |
+| The rest timer is right after 40 seconds with the phone locked, and after the app was closed and opened again, without a connection | Passed with a simulated clock |
 | Skipping and extending a rest, other rest times, no timer, and three notes at the end of a rest unless they are switched off | Passed |
 | A superset takes turns and rests after its last exercise. Sets are added, skipped, taken back and counted as warm-ups. A blank workout is put together without a connection | Passed |
 | The screen stays on when someone wants that, and a phone that refuses is explained | Passed with a stand-in for the phone |
 | Everything from steps 1 to 3 again on the new code: 56 browser tests at each of the three sizes, 122 database tests, 189 unit tests | Passed |
 | The version online is replaced by the new one in the middle of a workout. New: last time's results are there without a connection afterwards, and a phone that still has the old app can train with the changed database | Passed |
-| By hand: three devices edit and log one workout at random, with lost answers in between | Passed, 150 of 150 |
+| By hand: three devices change one plan or log one workout at random, with lost answers in between | Passed, 150 of 150 |
 | By hand: nothing on Today, Training and the workout moves after the page has opened. The version online still shows the jump on Training | Passed |
-| By hand: two years of training, 416 workouts. Ticking a set takes as long as with two workouts, 0.2 seconds in a browser slowed down six times. The first download on a new device takes 4 seconds at normal speed | Passed |
+| By hand: two years of training, 416 workouts. In a browser slowed down six times, ticking a set takes up to 0.3 seconds, and 0.2 with a short history. The first download on a new device takes 4 seconds, or 33 when slowed down | Passed |
 | By hand: the sound, recorded from the app: three clean notes, not too loud | Passed |
 | By hand: after the upgrade the database is built exactly like a new one | Passed |
 
 **A rare fault found and corrected.** Twice, an automatic test found the next screen empty after a tap. The cause is in Next.js, which loads screens ahead: when someone taps while such a request is under way and it then fails, the screen stays empty until the app is opened again. Nothing is lost. The version online has it as well, on the first visit while the app is being stored on the device. When the moment is forced, the old code fails every time and the new one never. Should a screen ever stay empty for another reason, it offers to load again after five seconds.
 
-**Not run:** the sound, the screen that stays on, and logging with the on-screen keyboard on a real iPhone. A screen reader.
+**Not run:** the sound, the screen that stays on, logging with the on-screen keyboard and updating the app on a real iPhone. A screen reader.
 
 **Step 3, 28 December 2026.** On this machine, before it went online.
 

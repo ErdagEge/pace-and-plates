@@ -139,18 +139,21 @@ test("coming back opens the workout at the exercise that is up next", async ({ p
   await expect(page.getByRole("link", { name: "Resume" })).toBeVisible();
 });
 
-test("the keyboard is enough", async ({ page }) => {
+test("the keyboard is enough", async ({ page, athlete }) => {
   const first = setRow(page, PRESS, "Set 1");
   await first.load.focus();
   await page.keyboard.type("26");
   await page.keyboard.press("Enter");
   await expect(first.reps).toBeFocused();
   await page.keyboard.type("9");
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
   await expect(first.done).toHaveAttribute("aria-pressed", "true");
   await expect(first.load).toHaveValue("26");
-  await page.keyboard.press("Tab");
   await expect(first.done).toBeFocused();
+  // Holding the key a little longer must not take the set back.
+  await page.waitForTimeout(LONGER_THAN_A_DOUBLE_TAP);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
 
   // The options of the next set, and back to where they were opened.
   const options = page.getByRole("button", { name: "Options for set 2" }).first();
@@ -169,4 +172,30 @@ test("the keyboard is enough", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(setRow(page, PRESS, "Set 3").load).toBeFocused();
+  await expect(page.getByText("1 of 16 sets done")).toBeVisible();
+
+  // A correction is saved with Enter as well, and Tab goes on from there.
+  await first.reps.focus();
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
+  await expect(first.done).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(options).toBeFocused();
+  await expect
+    .poll(async () => (await savedOnServer(athlete)).sets)
+    .toEqual([{ load_kg: 26, reps: 10 }]);
+});
+
+test("the keyboard is enough to find an exercise", async ({ page }) => {
+  await page.getByRole("link", { name: "Add exercises" }).click();
+  await page.getByRole("searchbox", { name: "Search exercises" }).focus();
+  await page.keyboard.type("goblet");
+  await page.keyboard.press("Enter");
+  // From the search, Tab goes on to what was found.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("checkbox", { name: /^Goblet squat/ })).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Add 1 exercise" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Goblet squat" })).toBeInViewport();
 });

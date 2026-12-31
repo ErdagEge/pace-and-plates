@@ -58,6 +58,7 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
   const [problem, setProblem] = useState<Problem | null>(null);
   const loadInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
   const changedAt = useRef(-DOUBLE_TAP);
 
   const filledLoad = filled.load_kg === null ? "" : loadNumber(filled.load_kg, units);
@@ -108,10 +109,20 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
       return;
     }
     changedAt.current = event.timeStamp;
-    // Closes the keyboard of a phone, which would lie on top of the timer and the next set.
-    loadInput.current?.blur();
-    repsInput.current?.blur();
+    leaveFields();
     void store(logSet(db, set.id, result, rest));
+  }
+
+  /**
+   * Closes the keyboard of a phone, which would lie on top of the timer and the next set. The
+   * button takes the focus, because with a mere `blur` the next Tab in Safari starts at the top of
+   * the page.
+   */
+  function leaveFields() {
+    const { activeElement } = document;
+    if (activeElement === loadInput.current || activeElement === repsInput.current) {
+      doneButton.current?.focus({ preventScroll: true });
+    }
   }
 
   function undo(event: MouseEvent) {
@@ -134,7 +145,8 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
     if (event.key !== "Enter") return;
     if (isDone) {
       event.preventDefault();
-      event.currentTarget.blur(); // Leaving the field saves the correction.
+      changedAt.current = event.timeStamp;
+      leaveFields(); // This saves the correction.
     } else if (event.currentTarget === loadInput.current) {
       event.preventDefault();
       repsInput.current?.focus();
@@ -206,10 +218,13 @@ export function SetRow({ exercise, index, filled, rest, isNext, draft }: SetRowP
           </button>
         ) : (
           <button
+            ref={doneButton}
             type={isDone ? "button" : "submit"}
             aria-label={`${name} done`}
             aria-pressed={isDone}
             onClick={isDone ? undo : undefined}
+            // A key that is held down would tick the set and take it back in turns.
+            onKeyDown={(event) => event.key === "Enter" && event.repeat && event.preventDefault()}
             className={cn(
               "grid h-12 place-items-center rounded-xl border-2 transition-colors",
               isDone
